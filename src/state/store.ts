@@ -84,6 +84,8 @@ export class Store {
     const { idempotency_key: _key, ...pub } = d;
     return {
       ...pub,
+      // Runs that go first: the one in progress, and those that were queued earlier.
+      ahead: d.status === "queued" ? (await this.pool.query<{ n: number }>("SELECT count(*)::int AS n FROM drills WHERE kind = $1 AND (status = 'running' OR (status = 'queued' AND queued_at < $2))", [d.kind, d.queued_at])).rows[0]!.n : 0,
       steps: await all("SELECT run, name, status, started_at, ms, summary, detail FROM drill_steps WHERE drill_id = $1 ORDER BY id"),
       checks: await all(`SELECT x.check_key, x.kind, x.title, x.outcome, x.violations, x.failing_rows, x.detail, x.ms, r.plain_english, r.sql, r.severity
         FROM rule_results x JOIN drills d ON d.id = x.drill_id LEFT JOIN rules r ON r.rule_set_id = d.rule_set_id AND r.rule_key = x.check_key WHERE x.drill_id = $1 ORDER BY x.id`),
@@ -97,6 +99,25 @@ export class Store {
     return (await this.pool.query(
       `SELECT d.id, d.database_id, b.label, b.is_sample, d.triggered_by, d.status, d.verdict, d.reasons, d.queued_at, d.finished_at
        FROM drills d JOIN databases b ON b.id = d.database_id WHERE d.kind = 'drill' AND d.triggered_by IN ('nightly', 'manual') ORDER BY d.queued_at DESC LIMIT $1`, [limit])).rows;
+  }
+
+  /** The latest finished nightly or manual drill of each database, and the rules it uses now. */
+  async databases(): Promise<Record<string, unknown>[]> {
+    return (await this.pool.query(
+      `SELECT b.id, b.label, b.is_sample, r.version AS rule_set_version, r.caught, r.valid,
+         (SELECT to_jsonb(x) FROM (
+            SELECT d.id, d.verdict, d.triggered_by, d.reasons, d.finished_at, k.backup_time,
+              (SELECT coalesce(jsonb_agg(jsonb_build_object('title', c.title, 'outcome', c.outcome) ORDER BY c.id), '[]') FROM rule_results c WHERE c.drill_id = d.id) AS checks
+            FROM drills d LEFT JOIN backups k ON k.id = d.backup_id
+            WHERE d.database_id = b.id AND d.kind = 'drill' AND d.status = 'done' AND d.triggered_by IN ('nightly', 'manual') ORDER BY d.finished_at DESC LIMIT 1) x) AS latest
+       FROM databases b LEFT JOIN rule_sets r ON r.database_id = b.id AND r.active ORDER BY b.is_sample DESC, b.id`)).rows;
+  }
+
+  /** Visitor learning runs started since midnight UTC, and the one still going, if any. */
+  async learningToday(): Promise<{ started: number; running: string | null }> {
+    return (await this.pool.query<{ started: number; running: string | null }>(
+      `SELECT count(*) FILTER (WHERE queued_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')::int AS started,
+         (array_agg(id::text ORDER BY queued_at DESC) FILTER (WHERE status <> 'done'))[1] AS running FROM drills WHERE kind = 'learn'`)).rows[0]!;
   }
 
   async #tx<T>(fn: (c: pg.PoolClient) => Promise<T>): Promise<T> {
@@ -186,11 +207,11 @@ export class Store {
     return (await this.pool.query<BackupRow>("SELECT * FROM backups WHERE id = $1", [id])).rows[0]!;
   }
   /** Oldest first, with interrupted drills ahead of new ones. */
-  async nextQueued(): Promise<DrillRow | null> {
-    return (await this.pool.query<DrillRow>("SELECT * FROM drills WHERE status = 'queued' ORDER BY restarts DESC, queued_at LIMIT 1")).rows[0] ?? null;
+  async nextQueued(kind: "drill" | "learn"): Promise<DrillRow | null> {
+    return (await this.pool.query<DrillRow>("SELECT * FROM drills WHERE status = 'queued' AND kind = $1 ORDER BY restarts DESC, queued_at LIMIT 1", [kind])).rows[0] ?? null;
   }
   async queueLength(): Promise<number> {
-    return (await this.pool.query<{ n: number }>("SELECT count(*)::int AS n FROM drills WHERE status <> 'done'")).rows[0]!.n;
+    return (await this.pool.query<{ n: number }>("SELECT count(*)::int AS n FROM drills WHERE status <> 'done' AND kind = 'drill'")).rows[0]!.n;
   }
   async markRunning(id: string, ruleSetId: number | null): Promise<void> {
     await this.pool.query("UPDATE drills SET status = 'running', started_at = coalesce(started_at, now()), rule_set_id = $2 WHERE id = $1", [id, ruleSetId]);

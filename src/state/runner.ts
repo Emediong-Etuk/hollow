@@ -12,6 +12,8 @@ import { Scratch, dropLeftovers, ensureRoles } from "../pg/scratch.ts";
 import { cook, recipeSchema } from "../shop/recipe.ts";
 import type { DrillRow, NewDrill, Store } from "./store.ts";
 
+type Lane = "drill" | "learn";
+
 export class QueueFullError extends Error {
   override name = "QueueFullError";
 }
@@ -26,10 +28,16 @@ export interface RunnerOptions {
   modelCallsPerDay?: number;
 }
 
-/** Works through the queue one run at a time, saving every step. Emits "step" with (drillId, step) and "done" with (drillId). */
+/**
+ * Works through the queue, saving every step. Drills run one at a time. Learning has its own lane, also one at a time,
+ * because it mostly waits for a model and would hold up drills for minutes.
+ * Emits "step" with (drillId, step), "change" with (drillId) after each saved change, and "done" with (drillId).
+ */
 export class Runner extends EventEmitter {
   readonly #o: RunnerOptions;
-  #working: Promise<void> | null = null;
+  readonly #working = new Map<Lane, Promise<void>>();
+  /** Lanes that got new work while busy. They look at the queue once more, so a run added at the last moment is not left waiting. */
+  readonly #again = new Set<Lane>();
   #stopping = false;
   #leading = false;
   #release: (() => Promise<void>) | null = null;
@@ -37,6 +45,7 @@ export class Runner extends EventEmitter {
   constructor(o: RunnerOptions) {
     super();
     this.#o = o;
+    this.setMaxListeners(0); // One for each open page. The server limits those.
   }
 
   /** Waits to be the only worker, picks up where a crashed process stopped, then starts on the queue. */
@@ -53,18 +62,18 @@ export class Runner extends EventEmitter {
   /** Finishes the current run, then stops. */
   async stop(): Promise<void> {
     this.#stopping = true;
-    await this.#working;
+    await this.idle();
     await this.#release?.();
   }
 
   /** Resolves when the queue is empty. */
   async idle(): Promise<void> {
-    while (this.#working) await this.#working;
+    while (this.#working.size > 0) await Promise.all(this.#working.values());
   }
 
   /** Adds a run to the queue. Our own runs always get in: they carry a token and an idempotency key. */
   async submit(d: NewDrill): Promise<{ id: string; created: boolean }> {
-    if (d.triggeredBy !== "nightly" && d.triggeredBy !== "manual" && (await this.#o.store.queueLength()) >= (this.#o.maxQueue ?? config.maxQueue)) {
+    if (d.kind === "drill" && d.triggeredBy !== "nightly" && d.triggeredBy !== "manual" && (await this.#o.store.queueLength()) >= (this.#o.maxQueue ?? config.maxQueue)) {
       throw new QueueFullError("The queue is full. Please try again in a minute.");
     }
     const r = await this.#o.store.enqueue(d);
@@ -73,16 +82,22 @@ export class Runner extends EventEmitter {
   }
 
   #kick(): void {
-    if (this.#working || this.#stopping || !this.#leading) return;
-    this.#working = this.#work()
-      .catch((e: unknown) => console.error(`The queue stopped: ${errorMessage(e)}`))
-      .finally(() => { this.#working = null; });
+    for (const lane of ["drill", "learn"] as const) {
+      if (this.#stopping || !this.#leading) continue;
+      if (this.#working.has(lane)) { this.#again.add(lane); continue; }
+      this.#working.set(lane, this.#work(lane)
+        .catch((e: unknown) => console.error(`The queue stopped: ${errorMessage(e)}`))
+        .finally(() => {
+          this.#working.delete(lane);
+          if (this.#again.delete(lane)) this.#kick();
+        }));
+    }
   }
 
-  async #work(): Promise<void> {
+  async #work(lane: Lane): Promise<void> {
     for (;;) {
       if (this.#stopping) return;
-      const d = await this.#o.store.nextQueued();
+      const d = await this.#o.store.nextQueued(lane);
       if (!d) return;
       try {
         await (d.kind === "learn" ? this.#learn(d) : this.#drill(d));
@@ -110,12 +125,14 @@ export class Runner extends EventEmitter {
   async #step(d: DrillRow, s: Step): Promise<void> {
     await this.#o.store.saveStep(d.id, d.restarts, s);
     this.emit("step", d.id, s);
+    this.emit("change", d.id);
   }
 
   async #drill(d: DrillRow): Promise<void> {
     const { store } = this.#o;
     const active = await store.activeRuleSet(d.database_id);
     await store.markRunning(d.id, active?.id ?? null);
+    this.emit("change", d.id);
     if (!active) return store.failRun(d.id, "No rules have been learned for this database yet.");
 
     const backup = await store.backup(d.backup_id!);

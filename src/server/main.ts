@@ -1,4 +1,7 @@
+import { existsSync } from "node:fs";
 import { access } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { config } from "../config.ts";
 import { errorMessage } from "../errors.ts";
 import { loadRuleSet } from "../engine/ruleset.ts";
 import { targetsFromEnv } from "../llm/client.ts";
@@ -22,7 +25,12 @@ const lastBackupTime = () => {
   t.setUTCHours(2, 30, 0, 0);
   return t;
 };
-const app = buildApp({ store, runner, nightlyToken: process.env.NIGHTLY_TOKEN, demo: { seed: 42, asOf: lastBackupTime }, status: () => status });
+const targets = targetsFromEnv();
+const webRoot = fileURLToPath(new URL("../../web/dist", import.meta.url));
+const app = buildApp({
+  learnRunsPerDay: targets.length > 0 ? config.learnRunsPerDay : 0, ...(existsSync(webRoot) ? { webRoot } : {}),
+  store, runner, nightlyToken: process.env.NIGHTLY_TOKEN, demo: { seed: 42, asOf: lastBackupTime }, status: () => status,
+});
 await app.listen({ host: "0.0.0.0", port: Number(process.env.PORT ?? 3000) });
 console.log("Listening");
 

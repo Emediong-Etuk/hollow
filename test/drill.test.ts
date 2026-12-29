@@ -41,7 +41,7 @@ const drill = (file: string, o: Partial<DrillOptions> = {}) => runDrill({ file, 
 describe("verdicts on real files", () => {
   it("a healthy backup is SAFE, and nothing is left behind", async () => {
     const r = await drill(healthy);
-    expect(r.reasons).toEqual([expect.stringMatching(/^The backup restored and all 7 checks passed/)]);
+    expect(r.reasons).toEqual([expect.stringMatching(/^The backup restored and 6 checks passed\. 1 check did not apply\./)]);
     expect(r.verdict).toBe("SAFE");
     expect(r.steps.map((s) => s.name)).toEqual(["receive", "inspect", "restore", "checks", "verdict", "cleanup"]);
   });

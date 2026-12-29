@@ -10,6 +10,8 @@ const verdict = (o: Partial<VerdictInput>) => decideVerdict(input(o)).verdict;
 describe("SAFE", () => {
   it("needs a restore, every check passing and a score of at least 80%", () => expect(verdict({})).toBe("SAFE"));
   it("accepts a check that does not apply", () => expect(verdict({ checks: [check(), check({ kind: "builtin", outcome: "not_applicable" })] })).toBe("SAFE"));
+  it("does not count a check that does not apply as passed", () =>
+    expect(decideVerdict(input({ checks: [check(), check({ kind: "builtin", outcome: "not_applicable" })] })).reasons[0]).toMatch(/^The backup restored and 1 checks? passed\. 1 check did not apply\./));
 });
 
 describe("HOLLOW", () => {

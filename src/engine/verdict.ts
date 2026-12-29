@@ -59,9 +59,11 @@ export function decideVerdict(i: VerdictInput): VerdictResult {
   if (warnings.length > 0) unsure.push("An unproven rule failed, so a person needs to look.");
   if (unsure.length > 0) return { verdict: "COULD_NOT_VERIFY", reasons: unsure, warnings };
 
+  const skipped = i.checks.filter((c) => c.outcome === "not_applicable").length;
+  const passed = i.checks.length - skipped;
   return {
     verdict: "SAFE",
-    reasons: [`The backup restored and all ${i.checks.length} checks passed. These checks caught ${i.mutation!.caught} of ${i.mutation!.valid} test sabotages.`],
+    reasons: [`The backup restored and ${skipped ? `${passed} ${passed === 1 ? "check" : "checks"} passed. ${skipped === 1 ? "1 check" : `${skipped} checks`} did not apply.` : `all ${passed} checks passed.`} These checks caught ${i.mutation!.caught} of ${i.mutation!.valid} test sabotages.`],
     warnings,
   };
 }

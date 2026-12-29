@@ -3,6 +3,6 @@
 .scratch
 .work
 node_modules
-runs
 test
-eval
+eval/backups
+web/dist

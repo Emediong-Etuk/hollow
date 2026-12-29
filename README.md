@@ -9,7 +9,7 @@ It finds two different problems:
 
 Other tools already test restores, and some count rows afterwards. Hollow's claim is narrower: its checks are written for your data, and each one has to catch deliberate damage before it counts.
 
-**Status: in progress.** The server is live at <https://hollow-tndz.onrender.com>, with an API but no website yet. The nightly workflow has run once, [started by hand](https://github.com/Emediong-Etuk/hollow/actions/runs/52567254270): the sample shop was SAFE, and Hollow's own database was COULD NOT VERIFY because it has no rules yet. The first evaluation is [below](#evaluation).
+**Status: in progress.** The website is live at <https://hollow-tndz.onrender.com>, where you can break a sample backup and watch the drill. The nightly workflow has run once, [started by hand](https://github.com/Emediong-Etuk/hollow/actions/runs/52567254270): the sample shop was SAFE, and Hollow's own database was COULD NOT VERIFY because it has no rules yet. The first evaluation is [below](#evaluation).
 
 It runs on free plans: the first visit after a quiet spell takes about a minute, and the state database expires on 28 January 2027.
 
@@ -29,6 +29,8 @@ npm run drill -- .work/shop-2026-12-28-swap_payments.dump
 The first drill says SAFE. The second says HOLLOW, although every row count is the same. Neither calls a model.
 
 `npm run learn` writes new rules, and needs the model settings in `.env.example`. `npm test` runs the tests against the scratch Postgres.
+
+To run the website, set `STATE_DATABASE_URL` to an empty Postgres 16 database, then run `npm run build` and `npm start`. Live learning is off unless a model is set up.
 
 ## Measured so far
 
@@ -75,4 +77,4 @@ The second run made the rules in use. They were then [tested on 12 more healthy 
 
 ## Credits
 
-Built with Claude Code. Rules were written by NVIDIA Nemotron 3.5 Super (free tier, through OpenRouter). Uses PostgreSQL, Fastify, libpg-query, node-postgres, Zod, TypeScript and Vitest.
+Built with Claude Code. Rules were written by NVIDIA Nemotron 3.5 Super (free tier, through OpenRouter). Uses PostgreSQL, Fastify, libpg-query, node-postgres, Zod, React, Vite, TypeScript, Vitest and the Schibsted Grotesk typeface (SIL Open Font License).

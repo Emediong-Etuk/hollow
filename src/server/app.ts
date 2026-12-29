@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
+import fastifyStatic from "@fastify/static";
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { z } from "zod";
 import { config } from "../config.ts";
 import { withClient } from "../pg/scratch.ts";
@@ -10,6 +11,13 @@ import type { Store } from "../state/store.ts";
 
 /** Larger than any backup we make ourselves, and small enough for a 512 MB server. */
 const MAX_DUMP_BYTES = 5 * 1024 * 1024;
+/** Pages that may follow a run live at once. Others poll. */
+const MAX_LIVE_PAGES = 40;
+const SECURITY_HEADERS = {
+  "content-security-policy": "default-src 'self'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+};
 
 export interface AppOptions {
   store: Store;
@@ -19,6 +27,10 @@ export interface AppOptions {
   demo: { seed: number; asOf: () => Date };
   status: () => string;
   visitorLimiter?: VisitorLimiter;
+  /** Learning runs visitors may start per day. 0 when no model is configured. */
+  learnRunsPerDay: number;
+  /** The built website. */
+  webRoot?: string;
 }
 
 const counts = z.record(z.string().max(63), z.number().int().min(0));
@@ -35,6 +47,7 @@ export function buildApp(o: AppOptions): FastifyInstance {
   const app = Fastify({ logger: false, bodyLimit: 16 * 1024 });
   const visitors = o.visitorLimiter ?? new VisitorLimiter(config.visitorDrillsPerHour, 3_600_000);
 
+  app.addHook("onSend", async (_req, reply) => { reply.headers(SECURITY_HEADERS); });
   app.addContentTypeParser("application/octet-stream", { parseAs: "buffer", bodyLimit: MAX_DUMP_BYTES }, (_req, body, done) => done(null, body));
   app.setErrorHandler((e: Error & { statusCode?: number }, _req, reply) => {
     if (e instanceof z.ZodError) return reply.code(400).send({ error: z.prettifyError(e) });
@@ -85,7 +98,69 @@ export function buildApp(o: AppOptions): FastifyInstance {
     return d ?? reply.code(404).send({ error: "There is no run with this ID." });
   });
   app.get("/api/history", () => o.store.history());
-  app.get("/", async (_req, reply) => reply.type("text/plain").send("Hollow restores your Postgres backup every night and proves the data inside still makes sense.\nThe website is being built. See /api/history for real runs.\n"));
+  app.get("/api/overview", async () => {
+    const [databases, learning] = await Promise.all([o.store.databases(), o.store.learningToday()]);
+    return {
+      databases,
+      demos: Object.entries(DEMO_DAMAGE).map(([id, d]) => ({ id, label: d.label })),
+      learning: { per_day: o.learnRunsPerDay, left: Math.max(0, o.learnRunsPerDay - learning.started), running: learning.running },
+    };
+  });
+
+  // One at a time, so that two clicks together cannot both pass the daily limit.
+  let learnGate: Promise<unknown> = Promise.resolve();
+  app.post("/api/learn", (_req, reply) => {
+    const turn = learnGate.then(() => startLearning(reply));
+    learnGate = turn.catch(() => {});
+    return turn;
+  });
+  async function startLearning(reply: FastifyReply) {
+    const { started, running } = await o.store.learningToday();
+    if (running) return { id: running, created: false };
+    if (started >= o.learnRunsPerDay) return reply.code(429).send({ error: o.learnRunsPerDay === 0 ? "Live learning is off." : "Today's live learning runs are used up." });
+    return reply.code(202).send(await o.runner.submit({ kind: "learn", databaseId: "shop", triggeredBy: "visitor_learning" }));
+  }
+
+  // Sends the whole run after every change, in the same shape as /api/drills/:id, so a page can switch to polling at any time.
+  const live = new Set<() => void>();
+  app.addHook("preClose", async () => { for (const end of [...live]) end(); });
+  app.get("/api/drills/:id/events", async (req, reply) => {
+    const { id } = z.object({ id: z.uuid() }).parse(req.params);
+    if (live.size >= MAX_LIVE_PAGES) return reply.code(503).send({ error: "Too many live pages. Use polling." });
+    if (!(await o.store.drill(id))) return reply.code(404).send({ error: "There is no run with this ID." });
+    reply.hijack();
+    const res = reply.raw;
+    res.writeHead(200, { ...SECURITY_HEADERS, "content-type": "text/event-stream", "cache-control": "no-store", "x-accel-buffering": "no" });
+    const beat = setInterval(() => res.write(": still here\n\n"), 15_000);
+    const end = () => {
+      clearInterval(beat);
+      o.runner.off("change", onChange).off("done", onChange);
+      live.delete(end);
+      res.end();
+    };
+    let sending = Promise.resolve();
+    const onChange = (changed: string) => {
+      if (changed !== id) return;
+      sending = sending.then(async () => {
+        if (!live.has(end)) return;
+        const d = await o.store.drillDetail(id);
+        res.write(`data: ${JSON.stringify(d)}\n\n`);
+        if (d?.status === "done") end();
+      }).catch(end);
+    };
+    live.add(end);
+    res.on("close", end);
+    o.runner.on("change", onChange).on("done", onChange);
+    onChange(id);
+  });
+
+  if (o.webRoot) {
+    app.register(fastifyStatic, { root: o.webRoot, index: false, wildcard: false, immutable: true, maxAge: "30d" });
+    // The page picks what to show from the address. It must never be cached, because it names the current files.
+    const page = async (_req: FastifyRequest, reply: FastifyReply) => reply.header("cache-control", "no-cache").sendFile("index.html", { cacheControl: false });
+    app.get("/", page);
+    app.get("/runs/:id", page);
+  }
   return app;
 }
 

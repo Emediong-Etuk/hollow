@@ -195,6 +195,20 @@ describe("learning through the queue", () => {
     expect((await row(id)).summary.rule_set.mutation.caught).toBe(1);
     expect(requests).toBe(first);
   });
+  it("never holds up a drill, even while a model takes its time", async () => {
+    let answer = () => {};
+    const slow = new Promise<void>((ok) => { answer = ok; });
+    const quick = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => { await slow; return quick(url, init); });
+    const r = await started({ targets: [target], learning });
+    const { id } = await submit(r);
+    const drill = await r.submit(demo("swap_payments"));
+    await vi.waitFor(async () => expect((await row(drill.id)).verdict).toBe("HOLLOW"), { timeout: 15_000 });
+    expect((await row(id)).status).toBe("running");
+    answer();
+    await r.idle();
+    expect((await row(id)).status).toBe("done");
+  });
   it("pauses with a reason at the daily limit, while drills still work", async () => {
     const r = await started({ targets: [target], learning, modelCallsPerDay: 1 });
     const { id } = await submit(r);

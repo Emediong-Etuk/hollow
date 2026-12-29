@@ -10,25 +10,35 @@
   },
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning src/server/main.ts",
+    "build": "vite build web",
+    "dev:web": "vite web",
     "scratch:up": "bash scripts/scratch.sh up",
     "scratch:down": "bash scripts/scratch.sh down",
     "shop:dump": "node --disable-warning=ExperimentalWarning src/cli/shop-dump.ts",
     "learn": "node --disable-warning=ExperimentalWarning src/cli/learn.ts",
     "drill": "node --disable-warning=ExperimentalWarning src/cli/drill.ts",
     "eval": "node --disable-warning=ExperimentalWarning eval/run.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p web",
     "test": "vitest run"
   },
   "dependencies": {
+    "@fastify/static": "^11.0.0",
     "fastify": "^5.12.10",
     "libpg-query": "^16.8.3",
     "pg": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@fontsource-variable/schibsted-grotesk": "^6.0.1",
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^7.1.2",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }
 }
