@@ -100,7 +100,7 @@ The two scores use different sabotages, so they are not a like-for-like comparis
 
 ### Nightly runs
 
-A [GitHub Actions workflow](.github/workflows/nightly.yml) backs up two databases every night, the sample shop and Hollow's own history, and sends both to the live site. The job fails unless the verdict is SAFE. The one exception is Hollow's own database while it has no rules: that shows a warning. The [first complete run](https://github.com/Emediong-Etuk/hollow/actions/runs/52567254270) was started by hand. The shop was SAFE. GitHub marks that run as failed, because it was made before the exception existed.
+A [GitHub Actions workflow](.github/workflows/nightly.yml) backs up two databases every night, the sample shop and Hollow's own history, and sends both to the live site. The job fails unless the verdict is SAFE. The one exception is Hollow's own database while it has no rules: that shows a warning. The [first complete run](https://github.com/Emediong-Etuk/hollow/actions/runs/52567254270) was started by hand. The shop was SAFE. GitHub marks that run as failed, because it was made before the exception existed. A [second run](https://github.com/Emediong-Etuk/hollow/actions/runs/52600266482), also by hand, gave the same verdicts and shows the warning.
 
 **Hollow's own history was COULD NOT VERIFY**, because it has no rules in use yet. A [first learning run](runs/learn-hollow-2026-12-29T16-00-27-355Z.json) caught 15 of 22. That is below the 80% needed, and one proven rule was wrong: it did not know that Hollow keeps at most 50 example rows. The backups it learned from came from real activity on a local copy, minutes apart, because no nightly history existed yet.
 
