@@ -3,10 +3,12 @@ import json,sys,subprocess,os
 V=sys.argv[1]; R=json.load(open(f'rec-{V}.json')); T=json.load(open(f'time-{V}.json')); os.makedirs('out',exist_ok=True)
 t0=R['S'][0][1]-.35; end=R['end']; F=[f for f in R['F']]
 first=[f for f in F if f[0]<=t0][-1:] ; F=[[t0,first[0][1]]]+[f for f in F if f[0]>t0]
-with open(f'{V}.ffc','w') as o:
-    for i,(t,n) in enumerate(F):
-        d=(F[i+1][0] if i+1<len(F) else end)-t; o.write(f"file 'raw-{V}/{n}'\nduration {max(d,.001):.4f}\n")
-    o.write(f"file 'raw-{V}/{F[-1][1]}'\n")
+# one picture for every 1/30 s: the newest frame the browser had shown by then, so picture and voice cannot drift apart
+import shutil
+seq=f'seq-{V}'; shutil.rmtree(seq,ignore_errors=True); os.makedirs(seq); j=0
+for n in range(int((end-t0)*30)+1):
+    while j+1<len(F) and F[j+1][0]<=t0+n/30: j+=1
+    os.symlink(f'../raw-{V}/{F[j][1]}',f'{seq}/{n:06d}.jpg')
 ts=lambda s:f"{int(s//3600)}:{int(s%3600//60):02d}:{s%60:05.2f}"
 ev=[];srt=[]
 for k,st in R['S']:
@@ -37,8 +39,8 @@ ev=[(a,min(b,credit[0]),t) for a,b,t in ev if a<credit[0]]+[credit]
 open(f'{V}.ass','w').write(H+''.join(f"Dialogue: 0,{ts(a)},{ts(b)},C,,0,0,0,,{{\\pos(960,1027)}}{t}\n" for a,b,t in ev))
 q=lambda s:f"{int(s//3600):02d}:{int(s%3600//60):02d}:{int(s%60):02d},{int(s%1*1000):03d}"
 open(f'out/{V}.srt','w').write('\n'.join(f"{i+1}\n{q(a)} --> {q(b)}\n{t}\n" for i,(a,b,t) in enumerate(ev[:-1])))
-vf=f"fps=30,scale=1920:972,pad=1920:1080:0:0:color=0x12211C,ass={V}.ass:fontsdir=fonts,format=yuv420p"
-cmd=['ffmpeg','-v','error','-y','-f','concat','-safe','0','-i',f'{V}.ffc']
+vf=f"scale=1920:972,pad=1920:1080:0:0:color=0x12211C,ass={V}.ass:fontsdir=fonts,format=yuv420p"
+cmd=['ffmpeg','-v','error','-y','-framerate','30','-i',f'{seq}/%06d.jpg']
 if len(sys.argv)>2:
     A=json.load(open(sys.argv[3])); cmd+=['-i',sys.argv[2]]; fc=[f'[0:v]{vf}[v]',f'[1:a]aresample=48000,asplit={len(R["S"])}'+''.join(f'[i{n}]' for n in range(len(R['S'])))]
     for n,(k,st) in enumerate(R['S']):

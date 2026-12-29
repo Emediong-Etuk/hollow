@@ -135,6 +135,7 @@ Every setting is explained in [.env.example](.env.example). Models are needed on
 ## Credits and disclosures
 
 - **Claude Code** wrote most of the code, tests and documents, working from a detailed brief and with decisions by the project's owner.
+- **ElevenLabs** made the AI voice ("Alice") in the two videos. Claude Code wrote their narration and filmed them on the live site.
 - **NVIDIA Nemotron 3.5 Super** wrote the rules and chose the sabotages, through OpenRouter's free tier. **Google Gemma 4 31B** is set up as the fallback.
 - **Libraries:** PostgreSQL, Fastify, libpg-query, node-postgres, Zod, React, Vite, TypeScript and Vitest.
 - **Typeface:** Schibsted Grotesk, SIL Open Font License.

@@ -35,7 +35,7 @@ After learning, the rules are frozen. A normal nightly drill makes no model call
 
 SQL written by an AI is untrusted, so it goes through the real Postgres parser and an allowlist, then runs as a read-only role with a time limit. Every step is saved, so a drill that is cut off by a crash starts again.
 
-It's TypeScript, Fastify, React and Postgres 16, running on Render's free plan. GitHub Actions sends the nightly backups. **I built it with Claude Code, which wrote most of the code, tests and documents from my brief.** The rules were written by NVIDIA Nemotron 3.5 Super, on OpenRouter's free tier.
+It's TypeScript, Fastify, React and Postgres 16, running on Render's free plan. GitHub Actions sends the nightly backups. **I built it with Claude Code, which wrote most of the code, tests and documents from my brief.** The rules were written by NVIDIA Nemotron 3.5 Super, on OpenRouter's free tier. The voice in both videos is an ElevenLabs AI voice.
 
 ## Results
 
@@ -68,4 +68,4 @@ These are plans, not features: learning again when a schema changes, a person ap
 
 ## Built with
 
-TypeScript, Node.js, PostgreSQL, Fastify, React, Vite, Zod, libpg-query, node-postgres, Vitest, Docker, Render, GitHub Actions, OpenRouter, NVIDIA Nemotron, Claude Code
+TypeScript, Node.js, PostgreSQL, Fastify, React, Vite, Zod, libpg-query, node-postgres, Vitest, Docker, Render, GitHub Actions, OpenRouter, NVIDIA Nemotron, Claude Code, ElevenLabs

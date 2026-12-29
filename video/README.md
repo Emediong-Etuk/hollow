@@ -4,6 +4,7 @@ These scripts record the real live site in Chromium. Nothing on the page is mock
 
 - `lines.json`: the narration.
 - `plan-pitch.cjs`, `plan-walkthrough.cjs`: what happens on screen during each line.
+- `align.py`: finds when each line starts in the voice file.
 - `rec.cjs`: records the site, following the timing of the voice.
 - `build.py`: puts the footage, voice and captions together as a 1920 × 1080 MP4.
 

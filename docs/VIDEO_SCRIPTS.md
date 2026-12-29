@@ -1,40 +1,59 @@
 # Video scripts
 
-**Before recording**
+Both videos were filmed on the live site on 29 December 2026. The drills in them are real and run at normal speed. The scripts that film them are in [`video/`](../video/).
 
-- Open the site a few minutes early, so the free server is awake.
-- Use a private window at 1280 × 720 or larger, with zoom at 125%.
-- Drills usually take 5 to 15 seconds. Don't cut them out of the walkthrough.
-- If a number on screen differs from the script, say what's on screen.
-- Set both videos to public or unlisted, and test the links in a private window.
+The voice is an ElevenLabs AI voice ("Alice"). It reads exactly these words, which are also shown as captions.
 
-## Pitch (about 75 seconds)
+## Pitch (1 min 30 s)
 
-| Time | On screen | Say |
-|---|---|---|
-| 0:00 | Top of the main page | "Your database backup ran last night. No errors. But would you bet your company on what's inside it?" |
-| 0:08 | Scroll slowly past the two problems | "A backup can be broken. Or worse, a bug can damage your data, and the backup copies the damage perfectly. The restore works, and brings the problem right back." |
-| 0:20 | "Break this backup". Press **Swap 40 payments to the wrong orders** | "This is Hollow. I'm going to attach forty payments to the wrong orders, then take a real backup." |
-| 0:28 | Live steps running | "It's now restoring that file into an empty database and running checks written for this shop." |
-| 0:40 | The two results side by side | "Counting rows says it passed, because nothing is missing. Hollow says it's hollow, and shows me exactly which orders are wrong." |
-| 0:52 | "How it works" diagram | "One AI agent writes the checks. Another tries to sneak damage past them. Only checks that catch something are trusted, and plain code makes the final call." |
-| 1:03 | Results section | "On thirty backups it had never seen, Hollow caught fourteen of twenty damaged ones. Counting rows caught four. Neither raised a false alarm." |
-| 1:13 | Top of the page | "If you run Postgres and you'd have to rely on a backup, Hollow is for you." |
+Your database backup ran last night, with no errors. But is the data inside it still right?
 
-## Technical walkthrough (under 3 minutes)
+A backup can let you down in two ways. The file can be broken, and refuse to restore. Or a bug can damage your data, and the backup copies that damage perfectly. It restores fine, and brings the problem right back.
 
-| Time | On screen | Say |
-|---|---|---|
-| 0:00 | Main page | "Hollow restores Postgres backups and proves the data still makes sense. Here's one full run, without cuts." |
-| 0:08 | Press **Take 20% off 30 order totals** and let it run | "The server builds a sample shop, lowers thirty order totals, and runs a real pg_dump. The file is read, then restored into an empty Postgres that only this container can reach. Then the checks run as a read-only user." |
-| 0:32 | The result. Open "The check, in SQL" | "The row counts match. But this rule says a total must equal its parts, and here are the orders that break it. An AI wrote this SQL earlier. No AI was called just now." |
-| 0:50 | "See this run" page, scroll through steps and checks | "Every step, check and timing is saved, and I can download it." |
-| 1:00 | "Watch the agents learn", then its recorded run page | "This is a recorded learning run, with its real date. The Inspector sees structure and counts, never rows. The Saboteur sees the rules and looks for gaps. Twenty of twenty-four sabotages were caught, and these four survived." |
-| 1:25 | Same page, "rules set aside" | "Rules that fail on healthy data are set aside, with the reason. Every query goes through the real Postgres parser and an allowlist first." |
-| 1:40 | Main page. Press **Cut the backup file short** | "Now a failure. This file is cut short, so it can't restore. Hollow says so in plain words. If the problem were on our side, it would say 'Could not verify', never 'Safe'." |
-| 2:00 | "Latest nightly results", then the nightly workflow on GitHub | "Every night, GitHub Actions backs up two databases: the shop, and Hollow's own history." *Then read out both verdicts as shown.* |
-| 2:18 | Results section, then "What Hollow did not catch" | "I froze the rules and thirty unseen backups before scoring. Hollow caught fourteen of twenty damaged ones, and counting rows caught four. It missed six, and here they are. It missed deleted payments, for example." |
-| 2:42 | Limits | "It's Postgres only, and tested on small databases. Safe lowers the risk. It isn't a guarantee." |
-| 2:50 | Repo page | "The code, the raw results and the tests are all in the repo. I built it with Claude Code." |
+This is Hollow. It restores your backup, and checks that the data still makes sense. Let's break one. I'll move forty payments to the wrong orders.
 
-**If you only have time for one**, record the walkthrough.
+This is really happening. The server damages a sample shop, backs it up, restores that file into an empty database, and runs its checks.
+
+Now compare the two answers. Counting rows says passed, because nothing is missing.
+
+Hollow says the backup is hollow, and shows exactly which orders are wrong.
+
+How does it know what to check? One AI agent writes rules for your data. Another tries to sneak damage past them. Only rules that catch real damage are trusted. And plain code gives the verdict, never the AI.
+
+We tested thirty backups it had never seen. Hollow caught fourteen of the twenty damaged ones. Counting rows caught four. Neither raised a false alarm.
+
+If you'd ever have to rely on a Postgres backup, Hollow is for you.
+
+## Technical walkthrough (2 min 33 s)
+
+Hollow restores Postgres backups, and proves the data inside still makes sense. Let's run one for real, with no cuts.
+
+I'll take twenty percent off thirty order totals.
+
+The server builds a sample shop, lowers those totals, and makes a real Postgres backup. It restores that file into an empty database that only this server can reach. Then the checks run as a read-only user.
+
+Every row count matches, so the simple check says passed. Hollow says: hollow.
+
+This rule says a total must equal its parts, and these orders break it. Here's the check itself. An AI wrote this SQL earlier, while learning. No AI was called just now.
+
+Every run has its own page, with each step, its timing, and every check.
+
+So where do the checks come from? This is a recorded learning run, with its real date. The Inspector, an AI, sees the database structure and counts, never the rows, and writes rules. The Saboteur, another AI, looks for damage those rules would miss. Plain code applies that damage to a copy, and counts what gets caught.
+
+Twenty of twenty-four sabotages were caught. These four survived, and we show them.
+
+Rules that raise a false alarm on healthy data are thrown out, with the reason.
+
+Now, a broken file. I'll cut the backup short.
+
+If something fails on Hollow's own side, it answers: could not verify. It never guesses safe.
+
+But this file really can't be restored, and Hollow says so in plain words.
+
+The same drill checks real backups, sent by a GitHub job scheduled for every night. These two were started by hand, to test it. The shop is safe. Hollow's own database says could not verify, because no rules have been learned for it yet.
+
+To score it fairly, we froze the rules, then tested thirty unseen backups. Hollow caught fourteen of twenty damaged ones. Counting rows caught four. Neither raised a false alarm.
+
+It missed six, and they're all listed. Deleted payments, for example.
+
+It's Postgres only, and tested on small databases. The code, the tests and the raw results are on GitHub. Hollow was built with Claude Code.
