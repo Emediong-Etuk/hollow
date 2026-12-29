@@ -118,7 +118,7 @@ export async function runDrill(o: DrillOptions): Promise<DrillReport> {
             for (const rule of rules) {
               const r = await runRule(c, rule, expectations.tables);
               ruleResults.push(r);
-              const detail = r.outcome === "fail" ? `${r.violations} row${r.violations === 1 ? "" : "s"} break this rule` : r.error;
+              const detail = r.outcome === "fail" ? r.violations === 1 ? "1 row breaks this rule" : `${r.violations} rows break this rule` : r.error;
               v.checks.push({ id: rule.id, title: rule.title, kind: rule.proven ? "proven" : "unproven", outcome: r.outcome, ...(detail ? { detail } : {}) });
             }
           });

@@ -12,7 +12,10 @@ export interface ColumnProfile {
   null_rate: number;
   min?: string;
   max?: string;
-  values?: string[];
+  /** Row count for each value of a low-variety column. */
+  values?: Record<string, number>;
+  /** For an optional column: the share of empty values for each value of the table's low-variety columns. */
+  null_rate_by?: Record<string, Record<string, number>>;
 }
 export interface ForeignKey { table: string; column: string; ref_table: string; ref_column: string }
 export interface TableProfile {
@@ -80,13 +83,20 @@ export async function readProfile(c: pg.Client): Promise<Profile> {
         col.max = row[`hi${i}`] as string;
       }
       if ((col.type === "text" || col.type.startsWith("character")) && !PRIVATE_NAME.test(col.name)) {
-        const vals = await c.query<{ v: string }>(
-          `SELECT DISTINCT ${quoteIdent(col.name)} AS v FROM ${q} WHERE ${quoteIdent(col.name)} IS NOT NULL ORDER BY 1 LIMIT ${MAX_VALUES + 1}`);
+        const vals = await c.query<{ v: string; n: number }>(
+          `SELECT ${quoteIdent(col.name)} AS v, count(*) AS n FROM ${q} WHERE ${quoteIdent(col.name)} IS NOT NULL GROUP BY 1 ORDER BY 1 LIMIT ${MAX_VALUES + 1}`);
         // A column where almost every row differs is an identifier, not a status.
         if (vals.rows.length <= MAX_VALUES && vals.rows.length * 2 <= Math.max(t.rows, 2) && vals.rows.every((x) => SAFE_VALUE.test(x.v))) {
-          col.values = vals.rows.map((x) => x.v);
+          col.values = Object.fromEntries(vals.rows.map((x) => [x.v, x.n]));
         }
       }
+    }
+    const optional = t.columns.filter((c) => c.null_rate > 0 && c.null_rate < 1);
+    for (const by of t.columns.filter((c) => c.values)) {
+      if (optional.length === 0) break;
+      const parts = optional.map((c, i) => `round(avg((${quoteIdent(c.name)} IS NULL)::int), 3)::float8 AS n${i}`);
+      const { rows } = await c.query<Record<string, string | number>>(`SELECT ${quoteIdent(by.name)} AS v, ${parts.join(", ")} FROM ${q} WHERE ${quoteIdent(by.name)} IS NOT NULL GROUP BY 1 ORDER BY 1`);
+      for (const [i, col] of optional.entries()) (col.null_rate_by ??= {})[by.name] = Object.fromEntries(rows.map((r) => [r.v, r[`n${i}`] as number]));
     }
   }
   return {
@@ -97,4 +107,33 @@ export async function readProfile(c: pg.Client): Promise<Profile> {
     constraints: cons.rows.map((k) => `${k.table}.${k.name}: ${k.def}`),
     indexes: idx.rows.map((x) => x.name),
   };
+}
+
+/**
+ * Describes the rows a rule flagged without showing them: ranges of numbers and dates, and counts of values that
+ * the profile already lists. Any other text is left out, so personal data cannot leak through a rule's output.
+ */
+export function summariseRows(rows: Record<string, unknown>[], p: Profile): Record<string, string> {
+  const known = new Set(p.tables.flatMap((t) => t.columns.flatMap((c) => Object.keys(c.values ?? {}))));
+  const out: Record<string, string> = {};
+  for (const name of Object.keys(rows[0] ?? {})) {
+    const all = rows.map((r) => r[name]);
+    const set = all.filter((v) => v !== null);
+    const empty = all.length - set.length;
+    let text = "";
+    if (set.length > 0 && set.every((v) => typeof v === "number" || (typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v)))) {
+      const n = set.map(Number);
+      text = `${Math.min(...n)} to ${Math.max(...n)}`;
+    } else if (set.length > 0 && set.every((v) => v instanceof Date)) {
+      const n = set.map((v) => (v as Date).getTime());
+      text = `${new Date(Math.min(...n)).toISOString()} to ${new Date(Math.max(...n)).toISOString()}`;
+    } else if (set.length > 0 && set.every((v) => typeof v === "string" && known.has(v))) {
+      const counts = new Map<string, number>();
+      for (const v of set as string[]) counts.set(v, (counts.get(v) ?? 0) + 1);
+      text = [...counts].map(([v, n]) => `${v} x${n}`).join(", ");
+    }
+    if (empty > 0) text = [text, `empty in ${empty}`].filter(Boolean).join("; ");
+    if (text) out[name] = text;
+  }
+  return out;
 }

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { applySabotage, sabotageProblem, type Sabotage } from "../src/engine/sabotage.ts";
-import { readProfile, type Profile } from "../src/engine/profile.ts";
+import { applySabotage, sabotageKey, sabotageProblem, type Sabotage } from "../src/engine/sabotage.ts";
+import { readProfile, summariseRows, type Profile } from "../src/engine/profile.ts";
 import { Scratch, withClient } from "../src/pg/scratch.ts";
 import { shopDatabase } from "./helpers.ts";
 
@@ -51,6 +51,12 @@ describe("operators", () => {
   });
 });
 
+it("treats the same damage with another row count as one kind", () => {
+  const s = { operator: "flip_status", table: "payments", column: "status", to: "failed", why } as const;
+  expect(sabotageKey({ ...s, count: 28 })).toBe(sabotageKey({ ...s, count: 30 }));
+  expect(sabotageKey({ ...s, count: 28 })).not.toBe(sabotageKey({ ...s, count: 28, to: "captured" }));
+});
+
 describe("damage that is not valid", () => {
   it("reports no change when the database refuses it", async () => {
     const r = await run({ operator: "duplicate_rows", table: "customers", count: 5, why });
@@ -68,9 +74,14 @@ describe("damage that is not valid", () => {
 });
 
 describe("what the models may see", () => {
+  it("describes flagged rows by range and status only", () => {
+    const at = new Date("2026-01-01T00:00:00Z");
+    expect(summariseRows([{ id: 4, status: "paid", email: "a@b.c", at, sum: null }, { id: 9, status: "paid", email: "d@e.f", at, sum: null }], profile))
+      .toEqual({ id: "4 to 9", status: "paid x2", at: `${at.toISOString()} to ${at.toISOString()}`, sum: "empty in 2" });
+  });
   it("never includes personal or free-text values", () => {
     const shown = JSON.stringify(profile);
     expect(shown).not.toMatch(/@example\.com|Gift wrap|Damaged on arrival|SKU-|\+000|Okafor/);
-    expect(profile.tables.find((t) => t.name === "orders")!.columns.find((c) => c.name === "status")!.values).toContain("cancelled");
+    expect(profile.tables.find((t) => t.name === "orders")!.columns.find((c) => c.name === "status")!.values).toHaveProperty("cancelled");
   });
 });

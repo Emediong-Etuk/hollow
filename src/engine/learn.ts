@@ -3,7 +3,7 @@ import { ModelUnavailableError, errorMessage } from "../errors.ts";
 import type { ModelClient } from "../llm/client.ts";
 import { Scratch, ensureRoles, grantReadOnly, withClient } from "../pg/scratch.ts";
 import { runBuiltins } from "./builtins.ts";
-import { readProfile, type Profile } from "./profile.ts";
+import { readProfile, summariseRows, type Profile } from "./profile.ts";
 import { repeatsConstraint } from "./redundant.ts";
 import { dropRoles, restoreWithRepairs } from "./restore.ts";
 import { buildExpectations, freeze, type Expectations, type RuleSet } from "./ruleset.ts";
@@ -18,6 +18,8 @@ export interface RejectedRule {
   /** needs_human_review: it failed on a healthy baseline, so it is a bad rule or it found existing damage. */
   status: "needs_human_review" | "rejected";
   reason: string;
+  /** Ranges and status counts of the healthy rows it flagged. Shown to the Inspector in place of the rows. */
+  flagged_rows?: Record<string, string>;
 }
 export interface SabotageRecord {
   sabotage: SeededSabotage;
@@ -50,6 +52,7 @@ export interface LearnOptions {
   onEvent?: (text: string) => Promise<void> | void;
 }
 
+const DUPLICATE = "It is the same as an accepted rule.";
 const FIRST_ROUND_FOCUS = [
   "amounts, totals, quantities and prices, and how they agree between tables",
   "statuses, dates, the order of events, copied values, and rows that must or must not have related rows",
@@ -87,20 +90,22 @@ export async function learn(o: LearnOptions): Promise<LearnReport> {
     await say(`Restored ${dbs.length} healthy baselines (${tables.length} tables, ${profile.tables.reduce((s, t) => s + t.rows, 0)} rows in the newest)`);
 
     const consider = async (rule: Rule, round: number): Promise<void> => {
-      const reject = (status: RejectedRule["status"], reason: string) => { rejected.push({ rule, round, status, reason }); };
+      const reject = (status: RejectedRule["status"], reason: string, flagged_rows?: Record<string, string>) => {
+        rejected.push({ rule, round, status, reason, ...(flagged_rows ? { flagged_rows } : {}) });
+      };
       try {
         rule.sql = await checkRuleSql(rule.sql, tables);
       } catch (e) {
         if (!(e instanceof SqlRejected)) throw e;
         return reject("rejected", e.message);
       }
-      if (accepted.some((a) => a.sql === rule.sql)) return reject("rejected", "It is the same as an accepted rule.");
+      if (accepted.some((a) => a.sql === rule.sql)) return reject("rejected", DUPLICATE);
       const repeat = await repeatsConstraint(rule.sql, profile);
       if (repeat) return reject("rejected", `It repeats a constraint: ${repeat}.`);
       for (const [i, db] of dbs.entries()) {
         const [res] = await runRules(db, [rule], tables);
         const day = o.baselines[i]!.backupTime.toISOString().slice(0, 10);
-        if (res!.outcome === "fail") return reject("needs_human_review", `It flagged ${res!.violations} rows in the healthy backup of ${day}.`);
+        if (res!.outcome === "fail") return reject("needs_human_review", `It flagged ${res!.violations} rows in the healthy backup of ${day}.`, summariseRows(res!.rows, profile));
         if (res!.outcome !== "pass") return reject("rejected", `It could not run: ${res!.error}`);
       }
       const base = rule.id;
@@ -136,21 +141,27 @@ export async function learn(o: LearnOptions): Promise<LearnReport> {
       const rulesBefore = accepted.length;
       const caughtBefore = sabotages.filter(isCaught).length;
       try {
-        let proposed: Rule[];
-        if (round === 1) {
-          proposed = (await Promise.all(FIRST_ROUND_FOCUS.map((f) => askInspector(o.client, profile, f, 9)))).flat();
-        } else {
-          proposed = await askInspector(o.client, profile, "close the gaps listed under survivors", 8, {
+        const ask = async (focus: string, wanted: number) => {
+          const start = accepted.length;
+          const first = accepted.length + rejected.length === 0;
+          const proposed = await askInspector(o.client, profile, focus, wanted, first ? undefined : {
             survivors: survivors().map((s) => ({ damage: s.description, why: s.sabotage.why, rows_changed: s.rows_changed })),
-            rejected: rejected.map((r) => ({ title: r.rule.title, sql: r.rule.sql, reason: r.reason })),
+            // Exact repeats teach nothing, so they are left out.
+            rejected: rejected.filter((r) => r.reason !== DUPLICATE).slice(-10).map((r) => ({ title: r.rule.title, sql: r.rule.sql, reason: r.reason, ...(r.flagged_rows ? { flagged_rows: r.flagged_rows } : {}) })),
             accepted: accepted.map((r) => ({ title: r.title, sql: r.sql })),
           });
+          for (const rule of proposed) await consider(rule, round);
+          const fresh = accepted.slice(start);
+          await say(`Round ${round}: the Inspector proposed ${proposed.length} rules, ${fresh.length} are new and hold on every baseline`);
+          // New rules face all the old damage too: that is how survivors get caught, and how rules become proven.
+          if (fresh.length > 0) for (const s of sabotages) if (s.valid) await attack(s, fresh, false);
+        };
+        // Two calls a round at most. The second one learns from what happened to the first.
+        if (round === 1) for (const f of FIRST_ROUND_FOCUS) await ask(f, 9);
+        else {
+          await ask("close the gaps listed under survivors", 8);
+          if (survivors().length > 0) await ask("the survivors that are still not caught, and the rejected rules", 8);
         }
-        for (const rule of proposed) await consider(rule, round);
-        const fresh = accepted.slice(rulesBefore);
-        await say(`Round ${round}: the Inspector proposed ${proposed.length} rules, ${fresh.length} hold on every baseline`);
-        // New rules face all the old damage too: that is how survivors get caught, and how rules become proven.
-        if (fresh.length > 0) for (const s of sabotages) if (s.valid) await attack(s, fresh, false);
 
         const known = new Set(sabotages.map((s) => sabotageKey(s.sabotage)));
         const ideas = await askSaboteur(o.client, profile, accepted, sabotages.map((s) => s.description), round === 1 ? 14 : 10);

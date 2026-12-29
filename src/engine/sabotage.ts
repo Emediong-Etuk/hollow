@@ -23,11 +23,14 @@ export const sabotageSchema = z.discriminatedUnion("operator", [
 export type Sabotage = z.infer<typeof sabotageSchema>;
 export type SeededSabotage = Sabotage & { id: string; seed: number };
 
-/** Two sabotages with the same key do the same kind of damage in the same place. */
-export const sabotageKey = (s: Sabotage): string => {
-  const { why: _why, ...rest } = s;
-  return JSON.stringify(rest, Object.keys(rest).sort());
-};
+/**
+ * Two sabotages with the same key are the same kind of damage in the same place. The number of rows and the exact
+ * size do not matter: counting "fail 28 payments" and "fail 30 payments" separately would distort the score.
+ */
+export function sabotageKey(s: Sabotage): string {
+  const detail = s.operator === "flip_status" ? s.to : s.operator === "scale_amounts" ? (s.factor > 1 ? "up" : "down") : s.operator === "shift_timestamps" ? (s.hours > 0 ? "later" : "earlier") : "";
+  return [s.operator, s.table, "column" in s ? s.column : "", detail].join("|");
+}
 
 export function describeSabotage(s: Sabotage): string {
   switch (s.operator) {
@@ -64,7 +67,7 @@ export function sabotageProblem(s: Sabotage, p: Profile): string | null {
       return isNumeric(c.type) ? null : `"${s.table}.${s.column}" is not a number.`;
     case "shift_timestamps":
     case "drop_newest_day": return isTemporal(c.type) ? null : `"${s.table}.${s.column}" is not a date.`;
-    case "flip_status": return c.values?.includes(s.to) ? null : `"${s.to}" is not an existing value of "${s.table}.${s.column}".`;
+    case "flip_status": return c.values && Object.hasOwn(c.values, s.to) ? null : `"${s.to}" is not an existing value of "${s.table}.${s.column}".`;
     case "null_out_values": return c.nullable ? null : `"${s.table}.${s.column}" cannot be empty.`;
   }
 }

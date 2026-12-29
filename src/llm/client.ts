@@ -124,7 +124,7 @@ export class ModelClient {
       });
       const body = await res.text();
       if (res.status === 429) return { status: "rate_limited", error: "HTTP 429", retryAfterMs: retryAfter(res.headers.get("retry-after")) };
-      if (!res.ok) return { status: "error", error: `HTTP ${res.status}: ${body.trim().slice(0, 300)}`, retryable: res.status >= 500 };
+      if (!res.ok) return { status: "error", error: `HTTP ${res.status}${providerMessage(body)}`, retryable: res.status >= 500 };
       const json = JSON.parse(body) as { choices?: { message?: { content?: string | null } }[]; usage?: Usage; error?: { code?: number; message?: string } };
       // Some gateways report an upstream failure inside a 200 reply.
       if (json.error) return { status: json.error.code === 429 ? "rate_limited" : "error", error: json.error.message ?? "provider error", retryable: true };
@@ -142,6 +142,16 @@ interface Usage { prompt_tokens?: number; completion_tokens?: number; cost?: num
 type Reply =
   | { status: "ok"; text: string; usage?: Usage }
   | { status: "rate_limited" | "timeout" | "error"; error: string; retryable?: boolean; retryAfterMs?: number; usage?: Usage; text?: undefined };
+
+/** Keeps only the message. The rest of an error body can name the account, and these records are public. */
+function providerMessage(body: string): string {
+  try {
+    const m = (JSON.parse(body) as { error?: { message?: unknown } }).error?.message;
+    return typeof m === "string" ? `: ${m.slice(0, 200)}` : "";
+  } catch {
+    return "";
+  }
+}
 
 function retryAfter(h: string | null): number | undefined {
   if (!h) return undefined;

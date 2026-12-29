@@ -13,6 +13,10 @@ Write checks that would notice when the DATA is wrong even though the backup res
 - exact duplicates of a business event
 - IDs and creation times that should rise together
 
+How to use the profile:
+- A status is a stage. What must be true at one stage usually stays true at every later stage, so consider every listed status value, not only the one that names the event.
+- "null_rate_by" shows how often a column is empty for each status. A rate of exactly 0 or 1 is a strong hint of a rule.
+
 Rules for the SQL:
 - One SELECT. It returns the rows that BREAK the rule, so zero rows means healthy.
 - Return the primary key of the broken row and the values that disagree, with clear column names.

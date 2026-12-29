@@ -1,11 +1,11 @@
 {
   "database": "shop",
-  "version": 1,
-  "created_at": "2026-12-29T15:10:54.934Z",
+  "version": 2,
+  "created_at": "2026-12-29T15:16:21.167Z",
   "mutation": {
-    "caught": 25,
-    "valid": 34,
-    "caught_by_rules": 24
+    "caught": 20,
+    "valid": 24,
+    "caught_by_rules": 19
   },
   "expectations": {
     "tables": [
@@ -115,344 +115,438 @@
   },
   "rules": [
     {
-      "id": "order_items_line_total_matches_quantity_times_unit_price",
-      "title": "line_total_cents equals quantity times unit_price_cents",
-      "plain_english": "each order line total must equal quantity times the unit price",
+      "id": "order_line_total_matches_parts",
+      "title": "order item line total equals quantity times unit price",
+      "plain_english": "Each order line total must equal quantity multiplied by unit price, in cents.",
       "tables": [
         "order_items"
       ],
-      "sql": "SELECT id AS order_item_id, quantity, unit_price_cents, line_total_cents, quantity * unit_price_cents AS expected_total_cents FROM order_items WHERE quantity * unit_price_cents <> line_total_cents",
+      "sql": "SELECT id AS order_item_id, quantity, unit_price_cents, line_total_cents, quantity * unit_price_cents AS expected_total_cents FROM order_items WHERE line_total_cents <> quantity * unit_price_cents",
       "severity": "high",
-      "reasoning": "If line totals do not match quantity times unit price, restored order amounts are wrong.",
-      "caught": 3,
+      "reasoning": "Line totals are derived quantities; corruption or a bad restore can break this arithmetic relationship.",
+      "caught": 2,
       "proven": true
     },
     {
-      "id": "orders_subtotal_matches_sum_of_order_item_line_totals",
-      "title": "orders.subtotal_cents equals the sum of its order item line totals",
-      "plain_english": "an order subtotal must equal the sum of its item line totals",
+      "id": "order_subtotal_equals_sum_of_line_totals",
+      "title": "order subtotal equals sum of its item line totals",
+      "plain_english": "An order's stored subtotal must equal the sum of line totals across all its items.",
       "tables": [
         "orders",
         "order_items"
       ],
-      "sql": "SELECT o.id AS order_id, o.subtotal_cents, COALESCE(oi.sum_line_totals_cents, 0) AS sum_of_line_totals_cents FROM orders o LEFT JOIN (SELECT order_id, SUM(line_total_cents) AS sum_line_totals_cents FROM order_items GROUP BY order_id) oi ON oi.order_id = o.id WHERE o.subtotal_cents <> COALESCE(oi.sum_line_totals_cents, 0)",
+      "sql": "SELECT o.id AS order_id, o.subtotal_cents, COALESCE(oi.sum_line_total_cents, 0) AS sum_line_total_cents FROM orders o LEFT JOIN (SELECT order_id, SUM(line_total_cents) AS sum_line_total_cents FROM order_items GROUP BY order_id) oi ON oi.order_id = o.id WHERE o.subtotal_cents <> COALESCE(oi.sum_line_total_cents, 0)",
       "severity": "high",
-      "reasoning": "Subtotal copied to orders must agree with the items, otherwise order totals are wrong.",
-      "caught": 5,
-      "proven": true
-    },
-    {
-      "id": "orders_total_equals_subtotal_minus_discount_plus_shipping",
-      "title": "total_cents equals subtotal minus discount plus shipping",
-      "plain_english": "an order total must equal subtotal minus discount plus shipping",
-      "tables": [
-        "orders"
-      ],
-      "sql": "SELECT id AS order_id, subtotal_cents, discount_cents, shipping_cents, total_cents FROM orders WHERE total_cents <> subtotal_cents - discount_cents + shipping_cents",
-      "severity": "high",
-      "reasoning": "The order total is derived from subtotal, discount, and shipping and must agree after restore.",
+      "reasoning": "The order subtotal is supposed to be the sum of its item line totals; divergence indicates damaged or inconsistent restored data.",
       "caught": 4,
       "proven": true
     },
     {
-      "id": "orders_status_consistent_with_payment_direction",
-      "title": "paid and partially_paid orders must have at least one captured payment",
-      "plain_english": "an order marked paid or partially paid needs a captured payment",
+      "id": "order_total_equals_subtotal_minus_discount_plus_shipping",
+      "title": "order total equals subtotal minus discount plus shipping",
+      "plain_english": "An order's total must equal subtotal minus discount plus shipping, all in cents.",
       "tables": [
-        "orders",
-        "payments"
+        "orders"
       ],
-      "sql": "SELECT o.id AS order_id, o.status, p.order_id FROM orders o LEFT JOIN (SELECT DISTINCT order_id FROM payments WHERE status = 'captured') p ON p.order_id = o.id WHERE o.status IN ('paid', 'partially_paid') AND p.order_id IS NULL",
+      "sql": "SELECT id AS order_id, subtotal_cents, discount_cents, shipping_cents, total_cents, subtotal_cents - discount_cents + shipping_cents AS expected_total_cents FROM orders WHERE total_cents <> subtotal_cents - discount_cents + shipping_cents",
       "severity": "high",
-      "reasoning": "Orders claiming to be paid or partially paid cannot have zero captured payments.",
-      "caught": 0,
-      "proven": false
+      "reasoning": "The stored order total should follow the pricing formula; a mismatch signals data corruption in monetary columns.",
+      "caught": 2,
+      "proven": true
     },
     {
-      "id": "payments_currency_matches_order_currency",
-      "title": "payments.amount currency must match the order currency",
-      "plain_english": "a payment for an order must use the same currency as the order",
+      "id": "non_negative_order_amounts",
+      "title": "order monetary amounts are not negative",
+      "plain_english": "Order subtotal, discount, shipping, and total must all be zero or positive.",
       "tables": [
-        "orders",
-        "payments"
+        "orders"
       ],
-      "sql": "SELECT p.id AS payment_id, p.order_id, p.currency AS payment_currency, o.currency AS order_currency FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.currency <> o.currency",
+      "sql": "SELECT id AS order_id, subtotal_cents, discount_cents, shipping_cents, total_cents FROM orders WHERE subtotal_cents < 0 OR discount_cents < 0 OR shipping_cents < 0 OR total_cents < 0",
       "severity": "medium",
-      "reasoning": "A payment currency that disagrees with its order indicates damaged or mismatched data.",
+      "reasoning": "Negative monetary amounts are not valid order values and indicate corrupted numeric fields.",
       "caught": 0,
       "proven": false
     },
     {
-      "id": "captured_payment_amount_not_greater_than_order_total",
-      "title": "captured payment amount must not exceed the order total",
-      "plain_english": "a captured payment cannot be larger than the order total",
+      "id": "captured_payment_amounts_do_not_exceed_order_total",
+      "title": "captured payment amounts per order must not exceed the order total",
+      "plain_english": "The sum of captured payments for an order cannot be greater than the order's total in cents.",
       "tables": [
         "orders",
         "payments"
       ],
-      "sql": "SELECT p.id AS payment_id, p.order_id, p.amount_cents, o.total_cents FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.status = 'captured' AND p.amount_cents > o.total_cents",
+      "sql": "SELECT o.id AS order_id, o.total_cents, COALESCE(p.captured_sum_cents, 0) AS captured_sum_cents FROM orders o LEFT JOIN (SELECT order_id, SUM(amount_cents) AS captured_sum_cents FROM payments WHERE status = 'captured' GROUP BY order_id) p ON p.order_id = o.id WHERE COALESCE(p.captured_sum_cents, 0) > o.total_cents",
       "severity": "high",
-      "reasoning": "No single captured payment should exceed what the order charged.",
+      "reasoning": "Total captured payments should not exceed what the order charged; over-capture points to mismatched payment or order amounts.",
       "caught": 1,
       "proven": true
     },
     {
-      "id": "refund_amount_not_greater_than_payment_amount",
-      "title": "refund amount must not exceed its payment amount",
-      "plain_english": "a refund cannot be larger than the payment it refunds",
+      "id": "order_shipped_after_placed",
+      "title": "shipped_at must not be before placed_at",
+      "plain_english": "When an order has a shipped timestamp, it must be on or after the order was placed.",
+      "tables": [
+        "orders"
+      ],
+      "sql": "SELECT id AS order_id, placed_at, shipped_at FROM orders WHERE shipped_at IS NOT NULL AND shipped_at < placed_at",
+      "severity": "medium",
+      "reasoning": "An order cannot ship before it is placed; out-of-order timestamps indicate damaged date fields.",
+      "caught": 0,
+      "proven": false
+    },
+    {
+      "id": "order_delivered_after_shipped",
+      "title": "delivered_at must not be before shipped_at",
+      "plain_english": "When an order has both shipped and delivered timestamps, delivery must happen on or after shipping.",
+      "tables": [
+        "orders"
+      ],
+      "sql": "SELECT id AS order_id, shipped_at, delivered_at FROM orders WHERE shipped_at IS NOT NULL AND delivered_at IS NOT NULL AND delivered_at < shipped_at",
+      "severity": "medium",
+      "reasoning": "An order cannot be delivered before it ships; reversed timestamps indicate corrupted dates.",
+      "caught": 1,
+      "proven": true
+    },
+    {
+      "id": "order_delivered_after_placed",
+      "title": "delivered_at must not be before placed_at",
+      "plain_english": "When an order has a delivered timestamp, it must be on or after the order was placed.",
+      "tables": [
+        "orders"
+      ],
+      "sql": "SELECT id AS order_id, placed_at, delivered_at FROM orders WHERE delivered_at IS NOT NULL AND delivered_at < placed_at",
+      "severity": "medium",
+      "reasoning": "Delivery cannot precede order placement; reversed timestamps indicate corrupted date fields.",
+      "caught": 1,
+      "proven": true
+    },
+    {
+      "id": "cancelled_orders_must_have_cancelled_at",
+      "title": "cancelled orders must have a cancellation time",
+      "plain_english": "Every order marked cancelled must show when it was cancelled.",
+      "tables": [
+        "orders"
+      ],
+      "sql": "SELECT id AS order_id, status, cancelled_at FROM orders WHERE status = 'cancelled' AND cancelled_at IS NULL",
+      "severity": "high",
+      "reasoning": "The cancelled status requires a cancellation timestamp.",
+      "caught": 1,
+      "proven": true
+    },
+    {
+      "id": "non_cancelled_orders_must_not_have_cancelled_at",
+      "title": "non-cancelled orders must not have a cancellation time",
+      "plain_english": "Only cancelled orders may record when they were cancelled.",
+      "tables": [
+        "orders"
+      ],
+      "sql": "SELECT id AS order_id, status, cancelled_at FROM orders WHERE status <> 'cancelled' AND cancelled_at IS NOT NULL",
+      "severity": "medium",
+      "reasoning": "A non-cancelled order with a cancellation time conflicts with its status.",
+      "caught": 1,
+      "proven": true
+    },
+    {
+      "id": "delivered_orders_must_have_delivered_at",
+      "title": "delivered orders must have a delivery time",
+      "plain_english": "Every order marked delivered must show when it was delivered.",
+      "tables": [
+        "orders"
+      ],
+      "sql": "SELECT id AS order_id, status, delivered_at FROM orders WHERE status = 'delivered' AND delivered_at IS NULL",
+      "severity": "high",
+      "reasoning": "The delivered status requires a delivery timestamp.",
+      "caught": 1,
+      "proven": true
+    },
+    {
+      "id": "non_delivered_orders_must_not_have_delivered_at",
+      "title": "non-delivered orders must not have a delivery time",
+      "plain_english": "Only delivered orders may record when they were delivered.",
+      "tables": [
+        "orders"
+      ],
+      "sql": "SELECT id AS order_id, status, delivered_at FROM orders WHERE status <> 'delivered' AND delivered_at IS NOT NULL",
+      "severity": "medium",
+      "reasoning": "A delivery time on an order that is not delivered conflicts with its status.",
+      "caught": 0,
+      "proven": false
+    },
+    {
+      "id": "shipped_orders_must_have_shipped_at",
+      "title": "shipped orders must have a ship time",
+      "plain_english": "Every order marked shipped must show when it was shipped.",
+      "tables": [
+        "orders"
+      ],
+      "sql": "SELECT id AS order_id, status, shipped_at FROM orders WHERE status = 'shipped' AND shipped_at IS NULL",
+      "severity": "high",
+      "reasoning": "The shipped status requires a shipment timestamp.",
+      "caught": 1,
+      "proven": true
+    },
+    {
+      "id": "payment_currency_matches_order_currency",
+      "title": "payment currency must match the order currency",
+      "plain_english": "A payment for an order must use that order's currency.",
+      "tables": [
+        "payments",
+        "orders"
+      ],
+      "sql": "SELECT p.id AS payment_id, p.order_id, p.currency AS payment_currency, o.currency AS order_currency FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.currency <> o.currency",
+      "severity": "high",
+      "reasoning": "Payments and their orders are denominated in the same currency.",
+      "caught": 0,
+      "proven": false
+    },
+    {
+      "id": "discontinued_products_must_have_discontinued_at",
+      "title": "discontinued products must have a discontinuation time",
+      "plain_english": "Every product marked discontinued must show when it was discontinued.",
+      "tables": [
+        "products"
+      ],
+      "sql": "SELECT id AS product_id, status, discontinued_at FROM products WHERE status = 'discontinued' AND discontinued_at IS NULL",
+      "severity": "medium",
+      "reasoning": "The discontinued status requires a discontinuation timestamp.",
+      "caught": 2,
+      "proven": true
+    },
+    {
+      "id": "active_products_must_not_have_discontinued_at",
+      "title": "active products must not have a discontinuation time",
+      "plain_english": "Only discontinued products may record when they were discontinued.",
+      "tables": [
+        "products"
+      ],
+      "sql": "SELECT id AS product_id, status, discontinued_at FROM products WHERE status <> 'discontinued' AND discontinued_at IS NOT NULL",
+      "severity": "medium",
+      "reasoning": "An active product with a discontinuation time contradicts its status.",
+      "caught": 1,
+      "proven": true
+    },
+    {
+      "id": "placed_at_before_payment_created_at",
+      "title": "order must be placed before its payments are created",
+      "plain_english": "No payment can be created before the order it belongs to was placed.",
+      "tables": [
+        "orders",
+        "payments"
+      ],
+      "sql": "SELECT p.id AS payment_id, p.order_id, o.placed_at, p.created_at FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.created_at < o.placed_at",
+      "severity": "high",
+      "reasoning": "Moving placed_at back by 48 hours makes some orders appear placed after their payments were created, which is impossible.",
+      "caught": 1,
+      "proven": true
+    },
+    {
+      "id": "failed_captured_payment_amount_lte_order_total",
+      "title": "every payment amount must not exceed the order total",
+      "plain_english": "No single payment, captured or failed, can be larger than the total of the order it pays for.",
+      "tables": [
+        "orders",
+        "payments"
+      ],
+      "sql": "SELECT p.id AS payment_id, p.order_id, p.status, p.amount_cents, o.total_cents FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.amount_cents > o.total_cents",
+      "severity": "high",
+      "reasoning": "Marking captured payments as failed hides revenue; a payment amount larger than the order total indicates data corruption regardless of payment status.",
+      "caught": 1,
+      "proven": true
+    },
+    {
+      "id": "order_customer_id_matches_customer_profile",
+      "title": "order customer must belong to the country implied by order currency",
+      "plain_english": "An order paid in GBP must belong to a GB customer, GHS to GH, INR to IN, and NGN to NG.",
+      "tables": [
+        "orders",
+        "customers"
+      ],
+      "sql": "SELECT o.id AS order_id, o.customer_id, o.currency, c.country, c.status AS customer_status FROM orders o JOIN customers c ON c.id = o.customer_id WHERE (o.currency = 'GBP' AND c.country <> 'GB') OR (o.currency = 'GHS' AND c.country <> 'GH') OR (o.currency = 'INR' AND c.country <> 'IN') OR (o.currency = 'NGN' AND c.country <> 'NG')",
+      "severity": "high",
+      "reasoning": "Swapping customer_id between orders re-parents them to customers in different countries, breaking the link between order currency and customer location.",
+      "caught": 1,
+      "proven": true
+    },
+    {
+      "id": "refund_amount_not_greater_than_payment",
+      "title": "refund amount must not exceed the related payment amount",
+      "plain_english": "A refund cannot be larger than the payment it refunds.",
       "tables": [
         "payments",
         "refunds"
       ],
       "sql": "SELECT r.id AS refund_id, r.payment_id, r.amount_cents AS refund_amount_cents, p.amount_cents AS payment_amount_cents FROM refunds r JOIN payments p ON p.id = r.payment_id WHERE r.amount_cents > p.amount_cents",
       "severity": "high",
-      "reasoning": "Refunds larger than their source payment cannot be valid business data.",
-      "caught": 3,
-      "proven": true
-    },
-    {
-      "id": "stock_movement_sale_quantity_sign",
-      "title": "stock_movement sale rows must have negative quantity",
-      "plain_english": "a sale stock movement must reduce stock with a negative quantity",
-      "tables": [
-        "stock_movements"
-      ],
-      "sql": "SELECT id AS stock_movement_id, product_id, order_id, kind, quantity FROM stock_movements WHERE kind = 'sale' AND quantity >= 0",
-      "severity": "medium",
-      "reasoning": "Sale movements should always decrease stock, so non-negative sale quantities are suspicious.",
-      "caught": 0,
-      "proven": false
-    },
-    {
-      "id": "order_subtotal_matches_line_items",
-      "title": "order subtotal equals sum of line totals",
-      "plain_english": "An order's subtotal equals the sum of its order item line totals.",
-      "tables": [
-        "orders",
-        "order_items"
-      ],
-      "sql": "SELECT o.id AS order_id, o.subtotal_cents, COALESCE(oi.sum_line_total, 0) AS sum_line_total FROM orders o LEFT JOIN (SELECT order_id, SUM(line_total_cents) AS sum_line_total FROM order_items GROUP BY order_id) oi ON oi.order_id = o.id WHERE o.subtotal_cents <> COALESCE(oi.sum_line_total, 0)",
-      "severity": "high",
-      "reasoning": "Subtotal is copied from line items and must remain equal after restore.",
-      "caught": 5,
-      "proven": true
-    },
-    {
-      "id": "line_total_matches_quantity_price",
-      "title": "line total equals quantity times unit price",
-      "plain_english": "Each order item's line total equals quantity times unit price in cents.",
-      "tables": [
-        "order_items"
-      ],
-      "sql": "SELECT id AS order_item_id, quantity, unit_price_cents, line_total_cents FROM order_items WHERE line_total_cents <> quantity * unit_price_cents",
-      "severity": "high",
-      "reasoning": "Line totals are computed from quantity and unit price and should not drift.",
-      "caught": 3,
-      "proven": true
-    },
-    {
-      "id": "paid_order_has_payment",
-      "title": "paid orders have a captured payment",
-      "plain_english": "Orders paid or partially paid have at least one captured payment.",
-      "tables": [
-        "orders",
-        "payments"
-      ],
-      "sql": "SELECT o.id AS order_id, o.status, p.order_id AS payment_order_id FROM orders o LEFT JOIN (SELECT DISTINCT order_id FROM payments WHERE status = 'captured') p ON p.order_id = o.id WHERE o.status IN ('paid', 'partially_paid') AND p.order_id IS NULL",
-      "severity": "high",
-      "reasoning": "A paid order should be backed by at least one successful payment.",
-      "caught": 0,
-      "proven": false
-    },
-    {
-      "id": "payment_created_after_order_placed",
-      "title": "payment is not before order placement",
-      "plain_english": "A payment's creation time is not earlier than its order's placed time.",
-      "tables": [
-        "orders",
-        "payments"
-      ],
-      "sql": "SELECT p.id AS payment_id, p.order_id, p.created_at AS payment_created_at, o.placed_at AS order_placed_at FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.created_at < o.placed_at",
-      "severity": "medium",
-      "reasoning": "Payments cannot logically precede the order they pay for.",
+      "reasoning": "Multiplying refund amounts by ten makes them exceed the related payment, which is impossible for a genuine refund.",
       "caught": 1,
-      "proven": true
-    },
-    {
-      "id": "shipped_before_delivered",
-      "title": "shipping precedes delivery",
-      "plain_english": "When both exist, an order is shipped before it is delivered.",
-      "tables": [
-        "orders"
-      ],
-      "sql": "SELECT id AS order_id, shipped_at, delivered_at FROM orders WHERE shipped_at IS NOT NULL AND delivered_at IS NOT NULL AND delivered_at < shipped_at",
-      "severity": "medium",
-      "reasoning": "Delivery cannot happen before shipment.",
-      "caught": 0,
-      "proven": false
-    },
-    {
-      "id": "cancelled_at_after_placed_at",
-      "title": "cancellation is after order placement",
-      "plain_english": "A cancelled order's cancellation time is after its placed time.",
-      "tables": [
-        "orders"
-      ],
-      "sql": "SELECT id AS order_id, placed_at, cancelled_at FROM orders WHERE cancelled_at IS NOT NULL AND cancelled_at < placed_at",
-      "severity": "medium",
-      "reasoning": "Cancellation cannot precede the order being placed.",
-      "caught": 0,
-      "proven": false
-    },
-    {
-      "id": "shipped_order_has_status",
-      "title": "shipped orders have shipped or later status",
-      "plain_english": "An order with a shipped_at timestamp is not cancelled or merely paid.",
-      "tables": [
-        "orders"
-      ],
-      "sql": "SELECT id AS order_id, status, shipped_at FROM orders WHERE shipped_at IS NOT NULL AND status IN ('cancelled', 'paid', 'partially_paid')",
-      "severity": "medium",
-      "reasoning": "A shipped order should reflect shipment in its status.",
-      "caught": 2,
       "proven": true
     },
     {
       "id": "refund_created_after_payment",
-      "title": "refund is not before its payment",
-      "plain_english": "A refund's creation time is not earlier than its payment's creation time.",
+      "title": "refund must be created after its payment",
+      "plain_english": "A refund cannot exist before the payment it refunds was made.",
       "tables": [
         "payments",
         "refunds"
       ],
-      "sql": "SELECT r.id AS refund_id, r.payment_id, r.created_at AS refund_created_at, p.created_at AS payment_created_at FROM refunds r JOIN payments p ON p.id = r.payment_id WHERE r.created_at < p.created_at",
+      "sql": "SELECT r.id AS refund_id, r.payment_id, p.created_at AS payment_created_at, r.created_at AS refund_created_at FROM refunds r JOIN payments p ON p.id = r.payment_id WHERE r.created_at < p.created_at",
       "severity": "medium",
-      "reasoning": "Refunds happen after the payment they refund.",
+      "reasoning": "Altered refund or payment timestamps can place a refund before its payment, violating the order of events.",
+      "caught": 0,
+      "proven": false
+    },
+    {
+      "id": "blocked_customer_has_no_active_orders",
+      "title": "blocked customers must not have undelivered orders",
+      "plain_english": "A blocked customer cannot have an order that is still awaiting payment, shipment, or delivery.",
+      "tables": [
+        "customers",
+        "orders"
+      ],
+      "sql": "SELECT c.id AS customer_id, c.status, o.id AS order_id, o.status AS order_status FROM customers c JOIN orders o ON o.customer_id = c.id WHERE c.status = 'blocked' AND o.status IN ('paid', 'partially_paid', 'shipped')",
+      "severity": "medium",
+      "reasoning": "Blocking a customer should stop new active orders; a blocked customer with unshipped or unpaid orders indicates a status change that was not propagated.",
       "caught": 1,
       "proven": true
     },
     {
-      "id": "discontinued_product_has_discontinued_at",
-      "title": "discontinued products have a discontinuation date",
-      "plain_english": "Products marked discontinued have a discontinued_at timestamp.",
+      "id": "failed_payment_amount_exceeds_order_total",
+      "title": "failed payment amount must not exceed order total",
+      "plain_english": "A failed payment cannot be for more than the order total.",
       "tables": [
-        "products"
+        "payments",
+        "orders"
       ],
-      "sql": "SELECT id AS product_id, status, discontinued_at FROM products WHERE status = 'discontinued' AND discontinued_at IS NULL",
-      "severity": "low",
-      "reasoning": "A discontinued product should record when it was discontinued.",
-      "caught": 2,
-      "proven": true
-    },
-    {
-      "id": "product_not_discontinued_before_created",
-      "title": "product discontinuation is after creation",
-      "plain_english": "A discontinued product's discontinued_at is not before its created_at.",
-      "tables": [
-        "products"
-      ],
-      "sql": "SELECT id AS product_id, created_at, discontinued_at FROM products WHERE status = 'discontinued' AND discontinued_at IS NOT NULL AND discontinued_at < created_at",
+      "sql": "SELECT p.id AS payment_id, p.order_id, p.status, p.amount_cents, o.total_cents FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.status = 'failed' AND p.amount_cents > o.total_cents",
       "severity": "medium",
-      "reasoning": "A product cannot be discontinued before it exists.",
+      "reasoning": "If a captured payment is mislabeled as failed, its amount may still exceed the order total; existing checks only look at captured payments, so this catches the mislabeled revenue.",
       "caught": 0,
       "proven": false
     },
     {
-      "id": "shipped_order_should_have_shipped_at",
-      "title": "orders with shipped status must have shipped_at",
-      "plain_english": "an order marked shipped must have a shipped_at timestamp",
+      "id": "payment_refund_balance_after_capture",
+      "title": "captured payment amount minus refunds must not be negative",
+      "plain_english": "Refunds for a captured payment cannot add up to more than the payment amount.",
+      "tables": [
+        "payments",
+        "refunds"
+      ],
+      "sql": "SELECT p.id AS payment_id, p.order_id, p.amount_cents AS payment_amount_cents, COALESCE(r.refund_sum_cents, 0) AS refund_sum_cents, p.amount_cents - COALESCE(r.refund_sum_cents, 0) AS remaining_cents FROM payments p LEFT JOIN (SELECT payment_id, SUM(amount_cents) AS refund_sum_cents FROM refunds GROUP BY payment_id) r ON r.payment_id = p.id WHERE p.status = 'captured' AND p.amount_cents < COALESCE(r.refund_sum_cents, 0)",
+      "severity": "high",
+      "reasoning": "Deleting refund rows would normally reduce the refund sum, but if other refunds were tampered with or misallocated, a captured payment could show more refunds than its amount; this catches reconciliation breaks that order-total checks miss.",
+      "caught": 1,
+      "proven": true
+    },
+    {
+      "id": "cancelled_at_before_placed_at",
+      "title": "cancellation time must not be before order placement",
+      "plain_english": "An order cannot be cancelled before it was placed.",
       "tables": [
         "orders"
       ],
-      "sql": "SELECT id AS order_id, status, shipped_at FROM orders WHERE status = 'shipped' AND shipped_at IS NULL",
+      "sql": "SELECT id AS order_id, status, placed_at, cancelled_at FROM orders WHERE status = 'cancelled' AND cancelled_at IS NOT NULL AND cancelled_at < placed_at",
       "severity": "medium",
-      "reasoning": "Blanking shipped_at leaves shipped orders without shipping evidence, which ordering checks cannot see.",
-      "caught": 2,
-      "proven": true
-    },
-    {
-      "id": "cancelled_order_should_not_have_delivered_at",
-      "title": "cancelled orders must not have delivered_at",
-      "plain_english": "a cancelled order cannot also be marked delivered",
-      "tables": [
-        "orders"
-      ],
-      "sql": "SELECT id AS order_id, status, delivered_at FROM orders WHERE status = 'cancelled' AND delivered_at IS NOT NULL",
-      "severity": "medium",
-      "reasoning": "A cancelled order should never reach delivered state.",
-      "caught": 2,
-      "proven": true
-    },
-    {
-      "id": "order_must_have_at_least_one_item",
-      "title": "every order must have at least one order item",
-      "plain_english": "an order cannot exist without any order items",
-      "tables": [
-        "orders",
-        "order_items"
-      ],
-      "sql": "SELECT o.id AS order_id FROM orders o LEFT JOIN (SELECT DISTINCT order_id FROM order_items) i ON i.order_id = o.id WHERE i.order_id IS NULL",
-      "severity": "medium",
-      "reasoning": "An empty order signals missing line items after restore.",
-      "caught": 3,
-      "proven": true
-    },
-    {
-      "id": "stock_movement_order_should_match_product",
-      "title": "stock movements tied to an order must involve its ordered products",
-      "plain_english": "if a stock movement references an order, its product must appear in that order's items",
-      "tables": [
-        "stock_movements",
-        "order_items"
-      ],
-      "sql": "SELECT sm.id AS stock_movement_id, sm.order_id, sm.product_id FROM stock_movements sm LEFT JOIN order_items oi ON oi.order_id = sm.order_id AND oi.product_id = sm.product_id WHERE sm.order_id IS NOT NULL AND oi.id IS NULL",
-      "severity": "medium",
-      "reasoning": "Customer swaps can attach orders to wrong customers while stock movements still reference original products, creating mismatches.",
-      "caught": 5,
-      "proven": true
-    },
-    {
-      "id": "refund_should_not_exceed_captured_amount",
-      "title": "total refunds must not exceed captured payment amount",
-      "plain_english": "refunds for a payment cannot add up to more than that payment amount",
-      "tables": [
-        "refunds",
-        "payments"
-      ],
-      "sql": "SELECT p.id AS payment_id, p.amount_cents AS payment_amount_cents, COALESCE(r.sum_refund_cents, 0) AS total_refund_cents FROM payments p LEFT JOIN (SELECT payment_id, SUM(amount_cents) AS sum_refund_cents FROM refunds GROUP BY payment_id) r ON r.payment_id = p.id WHERE p.status = 'captured' AND COALESCE(r.sum_refund_cents, 0) > p.amount_cents",
-      "severity": "high",
-      "reasoning": "Deleted refund rows leave inflated payment totals and broken refund-to-payment relationships.",
-      "caught": 3,
-      "proven": true
-    },
-    {
-      "id": "paid_orders_require_captured_payment_direction",
-      "title": "paid and partially_paid orders must have at least one captured payment",
-      "plain_english": "orders marked paid or partially paid need at least one successful payment",
-      "tables": [
-        "orders",
-        "payments"
-      ],
-      "sql": "SELECT o.id AS order_id, o.status, p.order_id AS captured_payment_order_id FROM orders o LEFT JOIN (SELECT DISTINCT order_id FROM payments WHERE status = 'captured') p ON p.order_id = o.id WHERE o.status IN ('paid', 'partially_paid') AND p.order_id IS NULL",
-      "severity": "high",
-      "reasoning": "A paid order with no captured payment means payment data was lost or flipped, even though row counts stayed the same.",
+      "reasoning": "Backdating placed_at by 48 hours can place it after cancelled_at, creating an impossible timeline for cancelled orders.",
       "caught": 0,
       "proven": false
     },
     {
-      "id": "stock_movement_not_before_order_placement",
-      "title": "stock movements tied to an order must not predate the order",
-      "plain_english": "a stock movement for an order cannot happen before the order was placed",
+      "id": "customer_country_matches_payment_currency",
+      "title": "payment currency must match customer country",
+      "plain_english": "A payment's currency must match the customer's country.",
+      "tables": [
+        "payments",
+        "orders",
+        "customers"
+      ],
+      "sql": "SELECT p.id AS payment_id, p.order_id, p.currency AS payment_currency, c.country, c.status AS customer_status FROM payments p JOIN orders o ON o.id = p.order_id JOIN customers c ON c.id = o.customer_id WHERE (p.currency = 'GBP' AND c.country <> 'GB') OR (p.currency = 'GHS' AND c.country <> 'GH') OR (p.currency = 'INR' AND c.country <> 'IN') OR (p.currency = 'NGN' AND c.country <> 'NG')",
+      "severity": "medium",
+      "reasoning": "Currency is tied to country; an order/customer mismatch that survives existing checks can be caught at the payment level.",
+      "caught": 1,
+      "proven": true
+    },
+    {
+      "id": "shipped_at_before_paid_at",
+      "title": "ship time must not precede payment capture",
+      "plain_english": "An order should not be shipped before at least one payment has been captured for it.",
+      "tables": [
+        "orders",
+        "payments"
+      ],
+      "sql": "SELECT o.id AS order_id, o.status, o.shipped_at, p.first_captured_at FROM orders o LEFT JOIN (SELECT order_id, MIN(created_at) AS first_captured_at FROM payments WHERE status = 'captured' GROUP BY order_id) p ON p.order_id = o.id WHERE o.shipped_at IS NOT NULL AND p.first_captured_at IS NOT NULL AND o.shipped_at < p.first_captured_at",
+      "severity": "high",
+      "reasoning": "Backdating placed_at can make shipped_at appear before the first captured payment, breaking the logical order of payment before shipment.",
+      "caught": 0,
+      "proven": false
+    },
+    {
+      "id": "sale_stock_movement_sign",
+      "title": "sale stock movement quantity must be negative",
+      "plain_english": "A stock movement of kind sale must reduce stock, so its quantity must be negative.",
+      "tables": [
+        "stock_movements"
+      ],
+      "sql": "SELECT id AS stock_movement_id, product_id, order_id, kind, quantity FROM stock_movements WHERE kind = 'sale' AND quantity > 0",
+      "severity": "medium",
+      "reasoning": "Sale movements should always decrease stock; a positive quantity indicates corrupted or mislabeled movement data not caught by order-item checks.",
+      "caught": 0,
+      "proven": false
+    },
+    {
+      "id": "captured_payment_status_changed_to_failed",
+      "title": "captured payments must not later appear as failed",
+      "plain_english": "A payment that was captured must keep a captured status.",
+      "tables": [
+        "payments"
+      ],
+      "sql": "SELECT p.id AS payment_id, p.order_id, p.status, p.amount_cents, p.created_at FROM payments p WHERE p.status = 'failed' AND EXISTS (SELECT 1 FROM payments p2 WHERE p2.order_id = p.order_id AND p2.status = 'captured' AND p2.created_at < p.created_at AND p2.id <> p.id)",
+      "severity": "high",
+      "reasoning": "Flipping a captured payment to failed hides revenue while total amounts stay unchanged.",
+      "caught": 1,
+      "proven": true
+    },
+    {
+      "id": "paid_order_must_have_captured_payment",
+      "title": "paid orders must have at least one captured payment",
+      "plain_english": "An order marked paid must have at least one captured payment.",
+      "tables": [
+        "orders",
+        "payments"
+      ],
+      "sql": "SELECT o.id AS order_id, o.status, COALESCE(p.captured_count, 0) AS captured_payment_count FROM orders o LEFT JOIN (SELECT order_id, COUNT(*) AS captured_count FROM payments WHERE status = 'captured' GROUP BY order_id) p ON p.order_id = o.id WHERE o.status = 'paid' AND COALESCE(p.captured_count, 0) = 0",
+      "severity": "medium",
+      "reasoning": "The paid status means money was received; there must be a captured payment backing it.",
+      "caught": 0,
+      "proven": false
+    },
+    {
+      "id": "stock_movement_order_time_must_match_order_placed_at",
+      "title": "stock sale movements must not precede their order",
+      "plain_english": "A stock sale movement cannot be created before the order it belongs to.",
       "tables": [
         "stock_movements",
         "orders"
       ],
-      "sql": "SELECT sm.id AS stock_movement_id, sm.order_id, sm.created_at AS movement_created_at, o.placed_at AS order_placed_at FROM stock_movements sm JOIN orders o ON o.id = sm.order_id WHERE sm.order_id IS NOT NULL AND sm.created_at < o.placed_at",
-      "severity": "high",
-      "reasoning": "Backdating stock movements before order placement creates impossible inventory records without deleting rows.",
-      "caught": 2,
+      "sql": "SELECT sm.id AS stock_movement_id, sm.order_id, sm.created_at AS movement_created_at, o.placed_at FROM stock_movements sm JOIN orders o ON o.id = sm.order_id WHERE sm.kind = 'sale' AND sm.created_at < o.placed_at",
+      "severity": "medium",
+      "reasoning": "Backdating order placement breaks time ordering between orders and stock sale movements.",
+      "caught": 0,
+      "proven": false
+    },
+    {
+      "id": "delivered_at_after_captured_payment",
+      "title": "delivery must not precede first captured payment",
+      "plain_english": "An order cannot be delivered before its first captured payment.",
+      "tables": [
+        "orders",
+        "payments"
+      ],
+      "sql": "SELECT o.id AS order_id, o.status, o.delivered_at, p.first_captured_at FROM orders o LEFT JOIN (SELECT order_id, MIN(created_at) AS first_captured_at FROM payments WHERE status = 'captured' GROUP BY order_id) p ON p.order_id = o.id WHERE o.delivered_at IS NOT NULL AND p.first_captured_at IS NOT NULL AND o.delivered_at < p.first_captured_at",
+      "severity": "medium",
+      "reasoning": "Backdating order placement breaks the rule that delivery happens after payment capture.",
+      "caught": 1,
       "proven": true
     }
   ],
-  "sha256": "4bd57d3c99174036831f5d295de59024c9cb1bf606007051575f8932b2e8c14a"
+  "sha256": "e9109e81d6125b93ee16dd56b849b440210bdca2da73d000ca107210bda3eb38"
 }

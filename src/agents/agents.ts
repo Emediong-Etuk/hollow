@@ -31,18 +31,18 @@ export interface InspectorFeedback {
   /** Damage nothing caught. */
   survivors: { damage: string; why: string; rows_changed: number }[];
   /** Rules that could not be used, and the reason. */
-  rejected: { title: string; sql: string; reason: string }[];
+  rejected: { title: string; sql: string; reason: string; flagged_rows?: Record<string, string> }[];
   accepted: { title: string; sql: string }[];
 }
 
 export async function askInspector(client: ModelClient, profile: Profile, focus: string, wanted: number, feedback?: InspectorFeedback): Promise<Rule[]> {
   const parts = [data("profile", profile), `Focus: ${focus}`];
   if (feedback) {
-    parts.push(
-      `These checks are already in use. Do not repeat them.\n${data("accepted_rules", feedback.accepted)}`,
-      `These were thrown away. Send a corrected version only where it would close a gap.\n${data("rejected_rules", feedback.rejected)}`,
-      `This damage was NOT caught by any check. Write checks that would catch it.\n${data("survivors", feedback.survivors)}`,
-    );
+    parts.push(`These checks are already in use. Do not repeat them, even reworded.\n${data("accepted_rules", feedback.accepted)}`);
+    if (feedback.rejected.length) {
+      parts.push(`These were thrown away. "flagged_rows" summarises the HEALTHY rows they wrongly flagged: use it to see the exception you missed, and send a corrected version.\n${data("rejected_rules", feedback.rejected)}`);
+    }
+    if (feedback.survivors.length) parts.push(`This damage was NOT caught by any check. For each, work out what became inconsistent, and write a check that would catch it.\n${data("survivors", feedback.survivors)}`);
   }
   parts.push(`Return up to ${wanted} checks.`);
   return (await client.ask("inspector", messages(SYSTEM.inspector, parts.join("\n\n")), inspectorAnswer)).rules;
