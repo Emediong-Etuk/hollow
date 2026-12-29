@@ -140,3 +140,7 @@ Every setting is explained in [.env.example](.env.example). Models are needed on
 - **Typeface:** Schibsted Grotesk, SIL Open Font License.
 - No template was used. The sample shop is generated, and contains no real people.
 - All code was written during the hackathon.
+
+## Licence
+
+[MIT](LICENSE)
