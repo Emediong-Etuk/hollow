@@ -1,0 +1,41 @@
+# Hollow on Render's free plans. Secrets are made by Render or typed into its dashboard, never stored here.
+databases:
+  - name: hollow-state
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "16" # Must match pg_dump in the nightly job and scratch Postgres.
+    databaseName: hollow
+    user: hollow
+
+services:
+  - type: web
+    name: hollow
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: claude/lucid-planck-7ozlwh
+    autoDeployTrigger: commit
+    healthCheckPath: /healthz
+    envVars:
+      - key: STATE_DATABASE_URL
+        fromDatabase:
+          name: hollow-state
+          property: connectionString
+      # Copy these two into the GitHub Actions secrets.
+      - key: NIGHTLY_TOKEN
+        generateValue: true
+      - key: BACKUP_ROLE_PASSWORD
+        generateValue: true
+      # Add MODEL_PRIMARY_API_KEY and MODEL_FALLBACK_API_KEY in the dashboard. Without them, only learning is off.
+      - key: MODEL_PRIMARY_BASE_URL
+        value: https://openrouter.ai/api/v1
+      - key: MODEL_PRIMARY_NAME
+        value: nvidia/nemotron-3.5-super-vl:free
+      - key: MODEL_PRIMARY_REASONING
+        value: "off"
+      - key: MODEL_FALLBACK_BASE_URL
+        value: https://openrouter.ai/api/v1
+      - key: MODEL_FALLBACK_NAME
+        value: google/gemma-4-31b-it:free
+      - key: MODEL_FALLBACK_REASONING
+        value: "off"

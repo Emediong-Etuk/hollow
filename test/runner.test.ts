@@ -42,10 +42,23 @@ beforeEach(async () => {
   await store.addDatabase("shop", "Sample shop", true);
   await store.saveRuleSet(ruleSet, true);
 });
-afterEach(() => store.close());
+afterEach(async () => {
+  for (const r of running.splice(0)) await r.stop();
+  await store.close();
+});
 afterAll(() => withClient("postgres", "postgres", (c) => c.query(`DROP DATABASE IF EXISTS ${NAME} WITH (FORCE)`)));
 
-const runner = (o: Partial<RunnerOptions> = {}) => new Runner({ store, targets: [], idsOnly: () => false, ...o });
+const running: Runner[] = [];
+const runner = (o: Partial<RunnerOptions> = {}) => {
+  const r = new Runner({ store, targets: [], idsOnly: () => false, ...o });
+  running.push(r);
+  return r;
+};
+const started = async (o: Partial<RunnerOptions> = {}) => {
+  const r = runner(o);
+  await r.start();
+  return r;
+};
 const demo = (damage: Recipe["damage"], o: Partial<NewDrill> = {}): NewDrill => ({
   kind: "drill", databaseId: "shop", triggeredBy: "demo",
   backup: { databaseId: "shop", source: "demo", backupTime: AS_OF, recipe: { seed: 42, as_of: AS_OF.toISOString(), damage } }, ...o,
@@ -56,7 +69,7 @@ const leftovers = () => withClient("postgres", "postgres", async (c) => (await c
 
 describe("the queue", () => {
   it("runs demos one after another, saves every step and leaves nothing behind", async () => {
-    const r = runner();
+    const r = await started();
     const [a, b] = [await r.submit(demo("swap_payments")), await r.submit(demo(null))];
     await r.idle();
     expect(await row(a.id)).toMatchObject({ status: "done", verdict: "HOLLOW", row_count_check: { passed: true } });
@@ -65,14 +78,14 @@ describe("the queue", () => {
     expect(await leftovers()).toBe(0);
   });
   it("turns visitors away when it is full, but never a nightly run", async () => {
-    const r = runner({ maxQueue: 1 });
+    const r = await started({ maxQueue: 1 });
     await r.submit(demo(null));
     await expect(r.submit(demo(null))).rejects.toThrow(QueueFullError);
     await r.submit(demo(null, { triggeredBy: "nightly", idempotencyKey: "n" }));
     await r.idle();
   });
   it("returns the first drill when the same nightly request arrives twice, even at the same moment", async () => {
-    const r = runner();
+    const r = await started();
     const send = () => r.submit({ kind: "drill", databaseId: "shop", triggeredBy: "nightly", idempotencyKey: "shop-2026-12-28", backup: { databaseId: "shop", source: "nightly", backupTime: AS_OF, content: healthy } });
     const [a, b] = await Promise.all([send(), send()]);
     const c = await send();
@@ -86,7 +99,7 @@ describe("the queue", () => {
   });
   it("does not say SAFE for a database that has no rules yet", async () => {
     await store.addDatabase("other", "Other", true);
-    const r = runner();
+    const r = await started();
     const { id } = await r.submit(demo(null, { databaseId: "other" }));
     await r.idle();
     expect((await row(id)).verdict).toBe("COULD_NOT_VERIFY");
@@ -117,6 +130,21 @@ describe("restarts", () => {
   });
 });
 
+it("a second copy of the app waits until the first has stopped", async () => {
+  const first = await started();
+  const second = runner();
+  let leading = false;
+  const start = second.start().then((x) => { leading = true; return x; });
+  const { id } = await second.submit(demo(null));
+  await new Promise((r) => setTimeout(r, 300));
+  expect(leading).toBe(false);
+  expect((await row(id)).status).toBe("queued");
+  await first.stop();
+  expect((await start).requeued).toEqual([]);
+  await second.idle();
+  expect(await row(id)).toMatchObject({ status: "done", verdict: "SAFE", restarts: 0 });
+});
+
 describe("learning through the queue", () => {
   const good: Omit<FrozenRule, "proven" | "caught"> = { id: "paid_in_full", title: RULES[0]!.title, plain_english: "x yz", tables: ["orders", "payments"], sql: RULES[0]!.sql, severity: "high", reasoning: "" };
   const replies: Record<string, unknown> = {
@@ -139,7 +167,7 @@ describe("learning through the queue", () => {
   const submit = (r: Runner) => r.submit({ kind: "learn", databaseId: "shop", triggeredBy: "visitor_learning" });
 
   it("keeps what holds, reports what does not, and never replaces the active rules", async () => {
-    const r = runner({ targets: [target], learning });
+    const r = await started({ targets: [target], learning });
     const { id } = await submit(r);
     await r.idle();
     const { summary } = await row(id);
@@ -153,13 +181,14 @@ describe("learning through the queue", () => {
     expect((await store.activeRuleSet("shop"))!.ruleSet.sha256).toBe(ruleSet.sha256);
   });
   it("reuses the answers it already has after a restart", async () => {
-    const r = runner({ targets: [target], learning });
+    const r = await started({ targets: [target], learning });
     const { id } = await submit(r);
     await r.idle();
     const first = requests;
     expect(first).toBe(3);
     await store.pool.query("DELETE FROM sabotages");
     await store.pool.query("UPDATE drills SET status = 'running' WHERE id = $1", [id]);
+    await r.stop();
     const again = runner({ targets: [target], learning });
     await again.start();
     await again.idle();
@@ -167,7 +196,7 @@ describe("learning through the queue", () => {
     expect(requests).toBe(first);
   });
   it("pauses with a reason at the daily limit, while drills still work", async () => {
-    const r = runner({ targets: [target], learning, modelCallsPerDay: 1 });
+    const r = await started({ targets: [target], learning, modelCallsPerDay: 1 });
     const { id } = await submit(r);
     const drill = await r.submit(demo("swap_payments"));
     await r.idle();

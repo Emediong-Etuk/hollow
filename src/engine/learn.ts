@@ -46,6 +46,8 @@ export interface LearnOptions {
   database: string;
   version: number;
   baselines: Baseline[];
+  /** More healthy backups that every rule must also pass. The Inspector is not shown a profile of these. */
+  validation?: Baseline[];
   maxAgeHours: number;
   client: ModelClient;
   maxRounds?: number;
@@ -74,20 +76,21 @@ export async function learn(o: LearnOptions): Promise<LearnReport> {
     await ensureRoles();
     const dbs: string[] = [];
     const profiles: Profile[] = [];
-    for (const b of o.baselines) {
+    const everyHealthy = [...o.baselines, ...(o.validation ?? [])];
+    for (const [i, b] of everyHealthy.entries()) {
       const r = await restoreWithRepairs(scratch, b.file, makeRestorer(o.client));
       roles.push(...r.createdRoles);
       if (r.status !== "ok") throw new Error(`Baseline ${b.file} did not restore: ${r.reason}`);
       await grantReadOnly(r.database!);
       dbs.push(r.database!);
-      profiles.push(await withClient(r.database!, "hollow_check", readProfile));
+      if (i < o.baselines.length) profiles.push(await withClient(r.database!, "hollow_check", readProfile));
     }
     const profile = profiles.at(-1)!;
-    const healthy = dbs.at(-1)!;
+    const healthy = dbs[o.baselines.length - 1]!;
     const backupTime = o.baselines.at(-1)!.backupTime;
     const expectations = buildExpectations(profiles, o.maxAgeHours);
     const tables = expectations.tables;
-    await say(`Restored ${dbs.length} healthy baselines (${tables.length} tables, ${profile.tables.reduce((s, t) => s + t.rows, 0)} rows in the newest)`);
+    await say(`Restored ${o.baselines.length} healthy baselines and ${dbs.length - o.baselines.length} more healthy backups to test rules on (${tables.length} tables, ${profile.tables.reduce((s, t) => s + t.rows, 0)} rows in the newest)`);
 
     const consider = async (rule: Rule, round: number): Promise<void> => {
       const reject = (status: RejectedRule["status"], reason: string, flagged_rows?: Record<string, string>) => {
@@ -104,7 +107,7 @@ export async function learn(o: LearnOptions): Promise<LearnReport> {
       if (repeat) return reject("rejected", `It repeats a constraint: ${repeat}.`);
       for (const [i, db] of dbs.entries()) {
         const [res] = await runRules(db, [rule], tables);
-        const day = o.baselines[i]!.backupTime.toISOString().slice(0, 10);
+        const day = everyHealthy[i]!.backupTime.toISOString().slice(0, 10);
         if (res!.outcome === "fail") return reject("needs_human_review", `It flagged ${res!.violations} rows in the healthy backup of ${day}.`, summariseRows(res!.rows, profile));
         if (res!.outcome !== "pass") return reject("rejected", `It could not run: ${res!.error}`);
       }
@@ -214,7 +217,7 @@ export async function learn(o: LearnOptions): Promise<LearnReport> {
 
 export const isCaught = (s: SabotageRecord): boolean => s.valid && s.caught_by_rules.length + s.caught_by_builtins.length > 0;
 
-function freezeRules(o: LearnOptions, rules: Rule[], sabotages: SabotageRecord[], expectations: Expectations): RuleSet {
+export function freezeRules(o: Pick<LearnOptions, "database" | "version">, rules: Rule[], sabotages: SabotageRecord[], expectations: Expectations): RuleSet {
   const valid = sabotages.filter((s) => s.valid);
   return freeze({
     database: o.database, version: o.version, created_at: new Date().toISOString(),

@@ -14,6 +14,8 @@ export interface CheckOutcome {
 export interface VerdictInput {
   archive: "ok" | "unreadable" | "not_checked";
   restore: "ok" | "failed_by_contents" | "failed_on_our_side" | "not_run";
+  /** What went wrong while reading or restoring, in plain English. */
+  problem?: string;
   /** Why the drill stopped early through no fault of the backup, if it did. */
   interrupted?: string;
   checks: CheckOutcome[];
@@ -34,15 +36,15 @@ export function decideVerdict(i: VerdictInput): VerdictResult {
 
   // Evidence that the backup is bad outranks any problem on our side.
   const bad: string[] = [];
-  if (i.archive === "unreadable") bad.push("The backup file cannot be read.");
-  if (i.restore === "failed_by_contents") bad.push("The backup cannot be restored because of what is in it.");
+  if (i.archive === "unreadable") bad.push(i.problem ?? "The backup file cannot be read.");
+  if (i.restore === "failed_by_contents") bad.push(i.problem ?? "The backup cannot be restored because of what is in it.");
   for (const c of i.checks) if (c.kind !== "unproven" && c.outcome === "fail") bad.push(c.detail ? `${c.title}: ${c.detail}` : c.title);
   if (bad.length > 0) return { verdict: "HOLLOW", reasons: bad, warnings };
 
   const unsure: string[] = [];
   if (i.interrupted) unsure.push(i.interrupted);
   if (i.archive === "not_checked") unsure.push("The backup file was never inspected.");
-  if (i.restore === "failed_on_our_side") unsure.push("The restore failed because of a problem on our side.");
+  if (i.restore === "failed_on_our_side") unsure.push(i.problem ?? "The restore failed because of a problem on our side.");
   if (i.restore === "not_run") unsure.push("The backup was never restored.");
   for (const c of i.checks) {
     if (c.outcome === "timeout") unsure.push(`A check ran out of time: ${c.title}`);

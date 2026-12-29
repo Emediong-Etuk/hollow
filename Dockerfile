@@ -1,0 +1,22 @@
+# Dependencies
+FROM node:22-bookworm-slim AS deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+
+# Postgres 16 server and client tools, plus Node. Scratch Postgres runs inside this container, on localhost only.
+FROM postgres:16-bookworm
+COPY --from=node:22-bookworm-slim /usr/local/bin/node /usr/local/bin/node
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY package.json ./
+COPY scripts ./scripts
+COPY rules ./rules
+COPY src ./src
+ENV NODE_ENV=production SCRATCH_DIR=/var/lib/hollow WORK_DIR=/var/lib/hollow-work PG_BIN=/usr/lib/postgresql/16/bin
+# The cluster is created at build time, because the free server's small CPU share makes that slow at start-up.
+RUN useradd --system hollow \
+ && install -d -o postgres -g postgres /var/lib/hollow \
+ && install -d -o hollow -g hollow /var/lib/hollow-work \
+ && bash scripts/scratch.sh up && bash scripts/scratch.sh down
+ENTRYPOINT ["bash", "scripts/entrypoint.sh"]

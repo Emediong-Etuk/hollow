@@ -43,6 +43,62 @@ export class Store {
   }
   close = (): Promise<void> => this.pool.end();
 
+  /**
+   * Waits until this process is the only one working on the queue. During a deploy the old and new copies of the app
+   * overlap, and the new one must not "recover" a drill the old one is still running. The lock belongs to one
+   * connection, so it is freed if its owner dies. `onLost` is called if that connection drops.
+   */
+  async lead(onLost: () => void, retryMs = 2000): Promise<() => Promise<void>> {
+    const c = new pg.Client({ connectionString: this.pool.options.connectionString!, keepAlive: true });
+    let released = false;
+    c.on("error", () => {});
+    c.on("end", () => { if (!released) onLost(); });
+    await c.connect();
+    while (!(await c.query<{ ok: boolean }>("SELECT pg_try_advisory_lock(748201) AS ok")).rows[0]!.ok) await new Promise((r) => setTimeout(r, retryMs));
+    return async () => {
+      released = true;
+      await c.end().catch(() => {});
+    };
+  }
+
+  /** Creates or updates the read-only role that nightly backups log in with. */
+  async ensureBackupRole(password: string): Promise<void> {
+    const literal = pg.escapeLiteral(password);
+    const exists = (await this.pool.query("SELECT 1 FROM pg_roles WHERE rolname = 'hollow_backup'")).rowCount;
+    await this.pool.query(`${exists ? "ALTER" : "CREATE"} ROLE hollow_backup LOGIN PASSWORD ${literal}`);
+    await this.pool.query(`
+      GRANT USAGE ON SCHEMA public TO hollow_backup;
+      GRANT SELECT ON ALL TABLES IN SCHEMA public TO hollow_backup;
+      GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO hollow_backup;
+      ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO hollow_backup;
+      ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON SEQUENCES TO hollow_backup;`);
+  }
+
+  /** Everything the run page shows. */
+  async drillDetail(id: string): Promise<Record<string, unknown> | null> {
+    const d = (await this.pool.query(
+      `SELECT d.*, b.source, b.backup_time, b.bytes, b.sha256 AS file_sha256, b.recipe, r.version AS rule_set_version, r.sha256 AS rule_set_sha256, r.caught, r.valid
+       FROM drills d LEFT JOIN backups b ON b.id = d.backup_id LEFT JOIN rule_sets r ON r.id = d.rule_set_id WHERE d.id = $1`, [id])).rows[0];
+    if (!d) return null;
+    const all = async (sql: string) => (await this.pool.query(sql, [id])).rows;
+    const { idempotency_key: _key, ...pub } = d;
+    return {
+      ...pub,
+      steps: await all("SELECT run, name, status, started_at, ms, summary, detail FROM drill_steps WHERE drill_id = $1 ORDER BY id"),
+      checks: await all(`SELECT x.check_key, x.kind, x.title, x.outcome, x.violations, x.failing_rows, x.detail, x.ms, r.plain_english, r.sql, r.severity
+        FROM rule_results x JOIN drills d ON d.id = x.drill_id LEFT JOIN rules r ON r.rule_set_id = d.rule_set_id AND r.rule_key = x.check_key WHERE x.drill_id = $1 ORDER BY x.id`),
+      sabotages: await all("SELECT sabotage_key, round, description, rows_changed, valid, invalid_reason, caught_by_rules, caught_by_builtins FROM sabotages WHERE drill_id = $1 ORDER BY id"),
+      model_calls: await all("SELECT purpose, target, model, attempt, status, validated, input_tokens, output_tokens, cost_usd, ms, error, called_at FROM model_calls WHERE drill_id = $1 ORDER BY id"),
+    };
+  }
+
+  /** Recent nightly and manual runs, newest first. */
+  async history(limit = 30): Promise<Record<string, unknown>[]> {
+    return (await this.pool.query(
+      `SELECT d.id, d.database_id, b.label, b.is_sample, d.triggered_by, d.status, d.verdict, d.reasons, d.queued_at, d.finished_at
+       FROM drills d JOIN databases b ON b.id = d.database_id WHERE d.kind = 'drill' AND d.triggered_by IN ('nightly', 'manual') ORDER BY d.queued_at DESC LIMIT $1`, [limit])).rows;
+  }
+
   async #tx<T>(fn: (c: pg.PoolClient) => Promise<T>): Promise<T> {
     const c = await this.pool.connect();
     try {

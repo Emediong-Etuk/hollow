@@ -84,7 +84,8 @@ export async function runDrill(o: DrillOptions): Promise<DrillReport> {
         const d = diagnose(r.stderr);
         if (d.kind === "ours") throw new Error(d.reason);
         v.archive = "unreadable";
-        return { status: "problem", summary: `The archive cannot be read: ${firstError(r.stderr)}` };
+        v.problem = d.kind === "contents" ? d.reason : `The archive cannot be read: ${firstError(r.stderr)}`;
+        return { status: "problem", summary: v.problem };
       }
       v.archive = "ok";
       const missing = compareContents(r.stdout, expectations.tables, expectations.non_empty_tables);
@@ -104,6 +105,7 @@ export async function runDrill(o: DrillOptions): Promise<DrillReport> {
         database = r.database;
         repairs = r.repairs;
         roles = r.createdRoles;
+        if (r.reason) v.problem = r.reason;
         if (r.status !== "ok") return { status: r.status === "failed_by_contents" ? "problem" : "error", summary: r.reason ?? "The restore failed.", detail: { repairs } };
         await grantReadOnly(r.database!);
         const fixes = repairs.length ? ` after ${repairs.length} repair${repairs.length > 1 ? "s" : ""}` : "";

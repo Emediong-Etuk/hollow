@@ -1,7 +1,7 @@
 {
   "database": "shop",
-  "version": 2,
-  "created_at": "2026-12-29T15:16:21.167Z",
+  "version": 3,
+  "created_at": "2026-12-29T15:56:09.250Z",
   "mutation": {
     "caught": 20,
     "valid": 24,
@@ -506,20 +506,6 @@
       "proven": true
     },
     {
-      "id": "paid_order_must_have_captured_payment",
-      "title": "paid orders must have at least one captured payment",
-      "plain_english": "An order marked paid must have at least one captured payment.",
-      "tables": [
-        "orders",
-        "payments"
-      ],
-      "sql": "SELECT o.id AS order_id, o.status, COALESCE(p.captured_count, 0) AS captured_payment_count FROM orders o LEFT JOIN (SELECT order_id, COUNT(*) AS captured_count FROM payments WHERE status = 'captured' GROUP BY order_id) p ON p.order_id = o.id WHERE o.status = 'paid' AND COALESCE(p.captured_count, 0) = 0",
-      "severity": "medium",
-      "reasoning": "The paid status means money was received; there must be a captured payment backing it.",
-      "caught": 0,
-      "proven": false
-    },
-    {
       "id": "stock_movement_order_time_must_match_order_placed_at",
       "title": "stock sale movements must not precede their order",
       "plain_english": "A stock sale movement cannot be created before the order it belongs to.",
@@ -548,5 +534,5 @@
       "proven": true
     }
   ],
-  "sha256": "e9109e81d6125b93ee16dd56b849b440210bdca2da73d000ca107210bda3eb38"
+  "sha256": "edbe87ca9347e471eb93b5993e45521e874f68cdcbc1590e3a87f876cebecb1e"
 }

@@ -1,0 +1,52 @@
+name: Nightly backup drill
+
+on:
+  schedule:
+    - cron: "47 2 * * *" # 02:47 UTC. Off the hour, because GitHub delays jobs at busy times.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  drill:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      HOLLOW_URL: ${{ vars.HOLLOW_URL }}
+      NIGHTLY_TOKEN: ${{ secrets.NIGHTLY_TOKEN }}
+      TRIGGER: ${{ github.event_name == 'schedule' && 'nightly' || 'manual' }}
+      KEY: run-${{ github.run_id }}-${{ github.run_attempt }}
+      PG_BIN: /usr/lib/postgresql/16/bin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --omit=dev
+      - name: Check that the Postgres 16 tools are here
+        run: '"$PG_BIN/pg_dump" --version && "$PG_BIN/initdb" --version'
+
+      - name: Back up the sample shop and drill it
+        run: |
+          DAY=$(date -u +%F)
+          npm run -s scratch:up
+          npm run -s shop:dump -- --as-of "$DAY" --out .work/shop.dump
+          node src/cli/nightly-send.ts --file .work/shop.dump --database shop --backup-time "${DAY}T02:30:00Z" --trigger "$TRIGGER" --key "$KEY-shop"
+
+      - name: Back up Hollow's own database and drill it
+        if: ${{ !cancelled() }} # Even if the shop came back bad.
+        env:
+          PGHOST: ${{ secrets.STATE_DB_HOST }}
+          PGPASSWORD: ${{ secrets.BACKUP_ROLE_PASSWORD }}
+          PGUSER: hollow_backup
+          PGDATABASE: hollow
+          PGSSLMODE: require
+        run: |
+          mkdir -p .work
+          TIME=$(date -u +%FT%TZ)
+          "$PG_BIN/pg_dump" --format=custom --no-owner --no-privileges --file=.work/hollow.dump
+          node src/cli/nightly-send.ts --file .work/hollow.dump --database hollow --backup-time "$TIME" --trigger "$TRIGGER" --key "$KEY-hollow"

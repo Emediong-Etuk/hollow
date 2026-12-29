@@ -9,6 +9,7 @@
     "node": ">=22.18"
   },
   "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server/main.ts",
     "scratch:up": "bash scripts/scratch.sh up",
     "scratch:down": "bash scripts/scratch.sh down",
     "shop:dump": "node --disable-warning=ExperimentalWarning src/cli/shop-dump.ts",
@@ -18,6 +19,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "fastify": "^5.12.10",
     "libpg-query": "^16.8.3",
     "pg": "^8.23.1",
     "zod": "^4.6.7"

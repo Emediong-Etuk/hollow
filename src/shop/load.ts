@@ -38,13 +38,13 @@ export async function dumpWithMeta(database: string, file: string, backupTime: D
 /** Builds the shop in a scratch database, optionally changes it, and dumps it. */
 export async function makeShopDump(
   scratch: Scratch,
-  o: { seed: number; asOf: Date; file: string; profile?: ShopProfile; mutate?: (database: string) => Promise<void>; source?: string },
+  o: { seed: number; asOf: Date; file: string; profile?: ShopProfile; mutate?: (database: string) => Promise<void>; dumpArgs?: string[]; source?: string },
 ): Promise<DumpMeta> {
   const db = await scratch.create();
   try {
     await loadShop(db, generateShop(o.seed, o.asOf, o.profile));
     await o.mutate?.(db);
-    return await dumpWithMeta(db, o.file, o.asOf, o.source ?? `sample shop, seed ${o.seed}`);
+    return await dumpWithMeta(db, o.file, o.asOf, o.source ?? `sample shop, seed ${o.seed}`, o.dumpArgs);
   } finally {
     await scratch.drop(db);
   }

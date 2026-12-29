@@ -31,17 +31,21 @@ export class Runner extends EventEmitter {
   readonly #o: RunnerOptions;
   #working: Promise<void> | null = null;
   #stopping = false;
+  #leading = false;
+  #release: (() => Promise<void>) | null = null;
 
   constructor(o: RunnerOptions) {
     super();
     this.#o = o;
   }
 
-  /** Picks up where a crashed process stopped, then starts on the queue. */
-  async start(): Promise<{ requeued: string[]; abandoned: string[]; dropped: number }> {
+  /** Waits to be the only worker, picks up where a crashed process stopped, then starts on the queue. */
+  async start(onLost: () => void = () => {}): Promise<{ requeued: string[]; abandoned: string[]; dropped: number }> {
+    this.#release = await this.#o.store.lead(onLost);
     await ensureRoles();
     const dropped = await dropLeftovers();
     const r = await this.#o.store.recoverInterrupted();
+    this.#leading = true;
     this.#kick();
     return { ...r, dropped };
   }
@@ -50,6 +54,7 @@ export class Runner extends EventEmitter {
   async stop(): Promise<void> {
     this.#stopping = true;
     await this.#working;
+    await this.#release?.();
   }
 
   /** Resolves when the queue is empty. */
@@ -57,9 +62,9 @@ export class Runner extends EventEmitter {
     while (this.#working) await this.#working;
   }
 
-  /** Adds a run to the queue. Nightly runs always get in: they are ours, and they carry an idempotency key. */
+  /** Adds a run to the queue. Our own runs always get in: they carry a token and an idempotency key. */
   async submit(d: NewDrill): Promise<{ id: string; created: boolean }> {
-    if (d.triggeredBy !== "nightly" && (await this.#o.store.queueLength()) >= (this.#o.maxQueue ?? config.maxQueue)) {
+    if (d.triggeredBy !== "nightly" && d.triggeredBy !== "manual" && (await this.#o.store.queueLength()) >= (this.#o.maxQueue ?? config.maxQueue)) {
       throw new QueueFullError("The queue is full. Please try again in a minute.");
     }
     const r = await this.#o.store.enqueue(d);
@@ -68,7 +73,7 @@ export class Runner extends EventEmitter {
   }
 
   #kick(): void {
-    if (this.#working || this.#stopping) return;
+    if (this.#working || this.#stopping || !this.#leading) return;
     this.#working = this.#work()
       .catch((e: unknown) => console.error(`The queue stopped: ${errorMessage(e)}`))
       .finally(() => { this.#working = null; });

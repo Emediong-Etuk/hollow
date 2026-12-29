@@ -62,6 +62,7 @@ describe("verdicts on real files", () => {
     await writeFile(file, bytes.subarray(0, Math.floor(bytes.length / 2)));
     const r = await drill(file);
     expect(r.verdict).toBe("HOLLOW");
+    expect(r.reasons[0]).toMatch(/damaged or cut short/);
     expect(r.steps.find((s) => s.name === "restore")!.summary).toMatch(/damaged or cut short/);
   });
   it.each([["empty", ""], ["not a backup", "hello, this is not a backup file at all"]])("a file that is %s is HOLLOW", async (name, content) => {
