@@ -1,0 +1,25 @@
+module.exports=async({btn,say,to,mark,unmark,go,click,move,sleep,p,waitDone})=>{
+await say('w1',async at=>{await at('run');await to(p.locator('#break'),1300,0)});
+await say('w2',async at=>{await click(btn(/Take 20%/))},.2);
+await say('w3',async at=>{await to(p.locator('.choices'),900,40);await mark(p.locator('.steps').first())},.2);
+await waitDone('.versus');await unmark();
+await say('w4',async at=>{await to(p.locator('.versus'),800,40);await at('simple');await mark(p.locator('.simple'));await at('hollow');await mark(p.locator('.ours .verdict'))});
+await say('w5',async at=>{const b=p.locator('.ours .broken');await mark(b.locator('h4'));await at('these');await mark(b.locator('.scroll'));await at('here\'s'.replace("'",''));await unmark();await click(b.locator('summary'));await to(b.locator('.note').first(),600,150);await mark(b.locator('pre'))});
+await unmark();
+await say('w6',async at=>{await click(p.locator('.ours a').last(),true);await p.waitForSelector('.facts');await at('step');await p.evaluate(()=>__scroll(1400,2200))});
+await say('w7',async at=>{await go('/runs/recorded');await at('recorded');await mark(p.locator('.runhead .tag'));await at('inspector');await unmark();await go('/');await p.waitForSelector('.recorded');await to(p.locator('#how'),900,0);const f=p.locator('#how .flow').first().locator('li');await mark(f.nth(0));await at('saboteur');await mark(f.nth(1));await at('plain');await mark(f.nth(2));await at('counts',2);await go('/runs/recorded')});
+await say('w8',async at=>{await to(p.locator('.figure'),700,60);await mark(p.locator('.figure'));await at('these');await to(p.getByRole('heading',{name:'What survived'}),600,60);await mark(p.locator('.sabotages').first())});
+await unmark();
+await say('w9',async at=>{const h=p.getByRole('heading',{name:/set aside/});await to(h,1300,60);await mark(h.locator('xpath=following-sibling::ul'))});
+await say('w10',async at=>{await go('/#break');await p.waitForSelector('.choices button');await to(p.locator('#break'),100,0);await at('cut');await click(btn(/Cut the backup/))},.2);
+await say('w11',async at=>{await to(p.locator('.choices'),700,40)},.2);
+await waitDone('.versus');
+await say('w12',async at=>{await to(p.locator('.versus'),700,60);await mark(p.locator('.ours'))},.6);
+await unmark();
+await say('w13',async at=>{await to(p.locator('.top'),1200,0);const s=p.locator('.status section');await mark(p.locator('.status'));await at('these');await mark(s.nth(0).locator('.note'));await at('shop');await mark(s.nth(0));await at('own');await mark(s.nth(1))});
+await unmark();
+await say('w14',async at=>{await to(p.locator('#results'),1500,0);const s=p.locator('#results .pair > section');await at('hollow');await mark(s.nth(0));await at('counting');await mark(s.nth(1));await at('neither');await mark(p.locator('#results dl > div').first())});
+await say('w15',async at=>{await unmark();await to(p.getByRole('heading',{name:'What Hollow did not catch'}),900,60);await mark(p.locator('.missed'));await at('deleted');await mark(p.locator('.missed li').first())});
+await unmark();
+await say('w16',async at=>{await to(p.locator('footer'),1500,0);await mark(p.locator('footer section').nth(0));await at('code');await mark(p.locator('footer section').nth(1))},1.6);
+};
