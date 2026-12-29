@@ -1,0 +1,1484 @@
+{
+  "started_at": "2026-12-29T15:09:13.016Z",
+  "ms": 101918,
+  "stopped_because": "Reached the limit of 3 rounds",
+  "rule_set": {
+    "database": "shop",
+    "version": 1,
+    "created_at": "2026-12-29T15:10:54.934Z",
+    "mutation": {
+      "caught": 25,
+      "valid": 34,
+      "caught_by_rules": 24
+    },
+    "expectations": {
+      "tables": [
+        "customers",
+        "order_items",
+        "orders",
+        "payments",
+        "products",
+        "refunds",
+        "stock_movements"
+      ],
+      "non_empty_tables": [
+        "customers",
+        "order_items",
+        "orders",
+        "payments",
+        "products",
+        "refunds",
+        "stock_movements"
+      ],
+      "row_counts": {
+        "customers": 301,
+        "order_items": 3855,
+        "orders": 1588,
+        "payments": 1668,
+        "products": 56,
+        "refunds": 113,
+        "stock_movements": 3763
+      },
+      "constraints": [
+        "customers.customers_email_key: UNIQUE (email)",
+        "customers.customers_pkey: PRIMARY KEY (id)",
+        "order_items.order_items_order_id_fkey: FOREIGN KEY (order_id) REFERENCES orders(id)",
+        "order_items.order_items_pkey: PRIMARY KEY (id)",
+        "order_items.order_items_product_id_fkey: FOREIGN KEY (product_id) REFERENCES products(id)",
+        "orders.orders_customer_id_fkey: FOREIGN KEY (customer_id) REFERENCES customers(id)",
+        "orders.orders_pkey: PRIMARY KEY (id)",
+        "payments.payments_order_id_fkey: FOREIGN KEY (order_id) REFERENCES orders(id)",
+        "payments.payments_pkey: PRIMARY KEY (id)",
+        "products.products_pkey: PRIMARY KEY (id)",
+        "products.products_sku_key: UNIQUE (sku)",
+        "refunds.refunds_payment_id_fkey: FOREIGN KEY (payment_id) REFERENCES payments(id)",
+        "refunds.refunds_pkey: PRIMARY KEY (id)",
+        "stock_movements.stock_movements_order_id_fkey: FOREIGN KEY (order_id) REFERENCES orders(id)",
+        "stock_movements.stock_movements_pkey: PRIMARY KEY (id)",
+        "stock_movements.stock_movements_product_id_fkey: FOREIGN KEY (product_id) REFERENCES products(id)"
+      ],
+      "indexes": [
+        "customers_email_key",
+        "customers_pkey",
+        "order_items_order_idx",
+        "order_items_pkey",
+        "orders_customer_idx",
+        "orders_pkey",
+        "orders_placed_idx",
+        "payments_order_idx",
+        "payments_pkey",
+        "products_pkey",
+        "products_sku_key",
+        "refunds_pkey",
+        "stock_movements_pkey",
+        "stock_movements_product_idx"
+      ],
+      "time_columns": [
+        {
+          "table": "customers",
+          "column": "created_at"
+        },
+        {
+          "table": "orders",
+          "column": "placed_at"
+        },
+        {
+          "table": "orders",
+          "column": "shipped_at"
+        },
+        {
+          "table": "orders",
+          "column": "delivered_at"
+        },
+        {
+          "table": "orders",
+          "column": "cancelled_at"
+        },
+        {
+          "table": "payments",
+          "column": "created_at"
+        },
+        {
+          "table": "products",
+          "column": "created_at"
+        },
+        {
+          "table": "products",
+          "column": "discontinued_at"
+        },
+        {
+          "table": "refunds",
+          "column": "created_at"
+        },
+        {
+          "table": "stock_movements",
+          "column": "created_at"
+        }
+      ],
+      "max_age_hours": 26
+    },
+    "rules": [
+      {
+        "id": "order_items_line_total_matches_quantity_times_unit_price",
+        "title": "line_total_cents equals quantity times unit_price_cents",
+        "plain_english": "each order line total must equal quantity times the unit price",
+        "tables": [
+          "order_items"
+        ],
+        "sql": "SELECT id AS order_item_id, quantity, unit_price_cents, line_total_cents, quantity * unit_price_cents AS expected_total_cents FROM order_items WHERE quantity * unit_price_cents <> line_total_cents",
+        "severity": "high",
+        "reasoning": "If line totals do not match quantity times unit price, restored order amounts are wrong.",
+        "caught": 3,
+        "proven": true
+      },
+      {
+        "id": "orders_subtotal_matches_sum_of_order_item_line_totals",
+        "title": "orders.subtotal_cents equals the sum of its order item line totals",
+        "plain_english": "an order subtotal must equal the sum of its item line totals",
+        "tables": [
+          "orders",
+          "order_items"
+        ],
+        "sql": "SELECT o.id AS order_id, o.subtotal_cents, COALESCE(oi.sum_line_totals_cents, 0) AS sum_of_line_totals_cents FROM orders o LEFT JOIN (SELECT order_id, SUM(line_total_cents) AS sum_line_totals_cents FROM order_items GROUP BY order_id) oi ON oi.order_id = o.id WHERE o.subtotal_cents <> COALESCE(oi.sum_line_totals_cents, 0)",
+        "severity": "high",
+        "reasoning": "Subtotal copied to orders must agree with the items, otherwise order totals are wrong.",
+        "caught": 5,
+        "proven": true
+      },
+      {
+        "id": "orders_total_equals_subtotal_minus_discount_plus_shipping",
+        "title": "total_cents equals subtotal minus discount plus shipping",
+        "plain_english": "an order total must equal subtotal minus discount plus shipping",
+        "tables": [
+          "orders"
+        ],
+        "sql": "SELECT id AS order_id, subtotal_cents, discount_cents, shipping_cents, total_cents FROM orders WHERE total_cents <> subtotal_cents - discount_cents + shipping_cents",
+        "severity": "high",
+        "reasoning": "The order total is derived from subtotal, discount, and shipping and must agree after restore.",
+        "caught": 4,
+        "proven": true
+      },
+      {
+        "id": "orders_status_consistent_with_payment_direction",
+        "title": "paid and partially_paid orders must have at least one captured payment",
+        "plain_english": "an order marked paid or partially paid needs a captured payment",
+        "tables": [
+          "orders",
+          "payments"
+        ],
+        "sql": "SELECT o.id AS order_id, o.status, p.order_id FROM orders o LEFT JOIN (SELECT DISTINCT order_id FROM payments WHERE status = 'captured') p ON p.order_id = o.id WHERE o.status IN ('paid', 'partially_paid') AND p.order_id IS NULL",
+        "severity": "high",
+        "reasoning": "Orders claiming to be paid or partially paid cannot have zero captured payments.",
+        "caught": 0,
+        "proven": false
+      },
+      {
+        "id": "payments_currency_matches_order_currency",
+        "title": "payments.amount currency must match the order currency",
+        "plain_english": "a payment for an order must use the same currency as the order",
+        "tables": [
+          "orders",
+          "payments"
+        ],
+        "sql": "SELECT p.id AS payment_id, p.order_id, p.currency AS payment_currency, o.currency AS order_currency FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.currency <> o.currency",
+        "severity": "medium",
+        "reasoning": "A payment currency that disagrees with its order indicates damaged or mismatched data.",
+        "caught": 0,
+        "proven": false
+      },
+      {
+        "id": "captured_payment_amount_not_greater_than_order_total",
+        "title": "captured payment amount must not exceed the order total",
+        "plain_english": "a captured payment cannot be larger than the order total",
+        "tables": [
+          "orders",
+          "payments"
+        ],
+        "sql": "SELECT p.id AS payment_id, p.order_id, p.amount_cents, o.total_cents FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.status = 'captured' AND p.amount_cents > o.total_cents",
+        "severity": "high",
+        "reasoning": "No single captured payment should exceed what the order charged.",
+        "caught": 1,
+        "proven": true
+      },
+      {
+        "id": "refund_amount_not_greater_than_payment_amount",
+        "title": "refund amount must not exceed its payment amount",
+        "plain_english": "a refund cannot be larger than the payment it refunds",
+        "tables": [
+          "payments",
+          "refunds"
+        ],
+        "sql": "SELECT r.id AS refund_id, r.payment_id, r.amount_cents AS refund_amount_cents, p.amount_cents AS payment_amount_cents FROM refunds r JOIN payments p ON p.id = r.payment_id WHERE r.amount_cents > p.amount_cents",
+        "severity": "high",
+        "reasoning": "Refunds larger than their source payment cannot be valid business data.",
+        "caught": 3,
+        "proven": true
+      },
+      {
+        "id": "stock_movement_sale_quantity_sign",
+        "title": "stock_movement sale rows must have negative quantity",
+        "plain_english": "a sale stock movement must reduce stock with a negative quantity",
+        "tables": [
+          "stock_movements"
+        ],
+        "sql": "SELECT id AS stock_movement_id, product_id, order_id, kind, quantity FROM stock_movements WHERE kind = 'sale' AND quantity >= 0",
+        "severity": "medium",
+        "reasoning": "Sale movements should always decrease stock, so non-negative sale quantities are suspicious.",
+        "caught": 0,
+        "proven": false
+      },
+      {
+        "id": "order_subtotal_matches_line_items",
+        "title": "order subtotal equals sum of line totals",
+        "plain_english": "An order's subtotal equals the sum of its order item line totals.",
+        "tables": [
+          "orders",
+          "order_items"
+        ],
+        "sql": "SELECT o.id AS order_id, o.subtotal_cents, COALESCE(oi.sum_line_total, 0) AS sum_line_total FROM orders o LEFT JOIN (SELECT order_id, SUM(line_total_cents) AS sum_line_total FROM order_items GROUP BY order_id) oi ON oi.order_id = o.id WHERE o.subtotal_cents <> COALESCE(oi.sum_line_total, 0)",
+        "severity": "high",
+        "reasoning": "Subtotal is copied from line items and must remain equal after restore.",
+        "caught": 5,
+        "proven": true
+      },
+      {
+        "id": "line_total_matches_quantity_price",
+        "title": "line total equals quantity times unit price",
+        "plain_english": "Each order item's line total equals quantity times unit price in cents.",
+        "tables": [
+          "order_items"
+        ],
+        "sql": "SELECT id AS order_item_id, quantity, unit_price_cents, line_total_cents FROM order_items WHERE line_total_cents <> quantity * unit_price_cents",
+        "severity": "high",
+        "reasoning": "Line totals are computed from quantity and unit price and should not drift.",
+        "caught": 3,
+        "proven": true
+      },
+      {
+        "id": "paid_order_has_payment",
+        "title": "paid orders have a captured payment",
+        "plain_english": "Orders paid or partially paid have at least one captured payment.",
+        "tables": [
+          "orders",
+          "payments"
+        ],
+        "sql": "SELECT o.id AS order_id, o.status, p.order_id AS payment_order_id FROM orders o LEFT JOIN (SELECT DISTINCT order_id FROM payments WHERE status = 'captured') p ON p.order_id = o.id WHERE o.status IN ('paid', 'partially_paid') AND p.order_id IS NULL",
+        "severity": "high",
+        "reasoning": "A paid order should be backed by at least one successful payment.",
+        "caught": 0,
+        "proven": false
+      },
+      {
+        "id": "payment_created_after_order_placed",
+        "title": "payment is not before order placement",
+        "plain_english": "A payment's creation time is not earlier than its order's placed time.",
+        "tables": [
+          "orders",
+          "payments"
+        ],
+        "sql": "SELECT p.id AS payment_id, p.order_id, p.created_at AS payment_created_at, o.placed_at AS order_placed_at FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.created_at < o.placed_at",
+        "severity": "medium",
+        "reasoning": "Payments cannot logically precede the order they pay for.",
+        "caught": 1,
+        "proven": true
+      },
+      {
+        "id": "shipped_before_delivered",
+        "title": "shipping precedes delivery",
+        "plain_english": "When both exist, an order is shipped before it is delivered.",
+        "tables": [
+          "orders"
+        ],
+        "sql": "SELECT id AS order_id, shipped_at, delivered_at FROM orders WHERE shipped_at IS NOT NULL AND delivered_at IS NOT NULL AND delivered_at < shipped_at",
+        "severity": "medium",
+        "reasoning": "Delivery cannot happen before shipment.",
+        "caught": 0,
+        "proven": false
+      },
+      {
+        "id": "cancelled_at_after_placed_at",
+        "title": "cancellation is after order placement",
+        "plain_english": "A cancelled order's cancellation time is after its placed time.",
+        "tables": [
+          "orders"
+        ],
+        "sql": "SELECT id AS order_id, placed_at, cancelled_at FROM orders WHERE cancelled_at IS NOT NULL AND cancelled_at < placed_at",
+        "severity": "medium",
+        "reasoning": "Cancellation cannot precede the order being placed.",
+        "caught": 0,
+        "proven": false
+      },
+      {
+        "id": "shipped_order_has_status",
+        "title": "shipped orders have shipped or later status",
+        "plain_english": "An order with a shipped_at timestamp is not cancelled or merely paid.",
+        "tables": [
+          "orders"
+        ],
+        "sql": "SELECT id AS order_id, status, shipped_at FROM orders WHERE shipped_at IS NOT NULL AND status IN ('cancelled', 'paid', 'partially_paid')",
+        "severity": "medium",
+        "reasoning": "A shipped order should reflect shipment in its status.",
+        "caught": 2,
+        "proven": true
+      },
+      {
+        "id": "refund_created_after_payment",
+        "title": "refund is not before its payment",
+        "plain_english": "A refund's creation time is not earlier than its payment's creation time.",
+        "tables": [
+          "payments",
+          "refunds"
+        ],
+        "sql": "SELECT r.id AS refund_id, r.payment_id, r.created_at AS refund_created_at, p.created_at AS payment_created_at FROM refunds r JOIN payments p ON p.id = r.payment_id WHERE r.created_at < p.created_at",
+        "severity": "medium",
+        "reasoning": "Refunds happen after the payment they refund.",
+        "caught": 1,
+        "proven": true
+      },
+      {
+        "id": "discontinued_product_has_discontinued_at",
+        "title": "discontinued products have a discontinuation date",
+        "plain_english": "Products marked discontinued have a discontinued_at timestamp.",
+        "tables": [
+          "products"
+        ],
+        "sql": "SELECT id AS product_id, status, discontinued_at FROM products WHERE status = 'discontinued' AND discontinued_at IS NULL",
+        "severity": "low",
+        "reasoning": "A discontinued product should record when it was discontinued.",
+        "caught": 2,
+        "proven": true
+      },
+      {
+        "id": "product_not_discontinued_before_created",
+        "title": "product discontinuation is after creation",
+        "plain_english": "A discontinued product's discontinued_at is not before its created_at.",
+        "tables": [
+          "products"
+        ],
+        "sql": "SELECT id AS product_id, created_at, discontinued_at FROM products WHERE status = 'discontinued' AND discontinued_at IS NOT NULL AND discontinued_at < created_at",
+        "severity": "medium",
+        "reasoning": "A product cannot be discontinued before it exists.",
+        "caught": 0,
+        "proven": false
+      },
+      {
+        "id": "shipped_order_should_have_shipped_at",
+        "title": "orders with shipped status must have shipped_at",
+        "plain_english": "an order marked shipped must have a shipped_at timestamp",
+        "tables": [
+          "orders"
+        ],
+        "sql": "SELECT id AS order_id, status, shipped_at FROM orders WHERE status = 'shipped' AND shipped_at IS NULL",
+        "severity": "medium",
+        "reasoning": "Blanking shipped_at leaves shipped orders without shipping evidence, which ordering checks cannot see.",
+        "caught": 2,
+        "proven": true
+      },
+      {
+        "id": "cancelled_order_should_not_have_delivered_at",
+        "title": "cancelled orders must not have delivered_at",
+        "plain_english": "a cancelled order cannot also be marked delivered",
+        "tables": [
+          "orders"
+        ],
+        "sql": "SELECT id AS order_id, status, delivered_at FROM orders WHERE status = 'cancelled' AND delivered_at IS NOT NULL",
+        "severity": "medium",
+        "reasoning": "A cancelled order should never reach delivered state.",
+        "caught": 2,
+        "proven": true
+      },
+      {
+        "id": "order_must_have_at_least_one_item",
+        "title": "every order must have at least one order item",
+        "plain_english": "an order cannot exist without any order items",
+        "tables": [
+          "orders",
+          "order_items"
+        ],
+        "sql": "SELECT o.id AS order_id FROM orders o LEFT JOIN (SELECT DISTINCT order_id FROM order_items) i ON i.order_id = o.id WHERE i.order_id IS NULL",
+        "severity": "medium",
+        "reasoning": "An empty order signals missing line items after restore.",
+        "caught": 3,
+        "proven": true
+      },
+      {
+        "id": "stock_movement_order_should_match_product",
+        "title": "stock movements tied to an order must involve its ordered products",
+        "plain_english": "if a stock movement references an order, its product must appear in that order's items",
+        "tables": [
+          "stock_movements",
+          "order_items"
+        ],
+        "sql": "SELECT sm.id AS stock_movement_id, sm.order_id, sm.product_id FROM stock_movements sm LEFT JOIN order_items oi ON oi.order_id = sm.order_id AND oi.product_id = sm.product_id WHERE sm.order_id IS NOT NULL AND oi.id IS NULL",
+        "severity": "medium",
+        "reasoning": "Customer swaps can attach orders to wrong customers while stock movements still reference original products, creating mismatches.",
+        "caught": 5,
+        "proven": true
+      },
+      {
+        "id": "refund_should_not_exceed_captured_amount",
+        "title": "total refunds must not exceed captured payment amount",
+        "plain_english": "refunds for a payment cannot add up to more than that payment amount",
+        "tables": [
+          "refunds",
+          "payments"
+        ],
+        "sql": "SELECT p.id AS payment_id, p.amount_cents AS payment_amount_cents, COALESCE(r.sum_refund_cents, 0) AS total_refund_cents FROM payments p LEFT JOIN (SELECT payment_id, SUM(amount_cents) AS sum_refund_cents FROM refunds GROUP BY payment_id) r ON r.payment_id = p.id WHERE p.status = 'captured' AND COALESCE(r.sum_refund_cents, 0) > p.amount_cents",
+        "severity": "high",
+        "reasoning": "Deleted refund rows leave inflated payment totals and broken refund-to-payment relationships.",
+        "caught": 3,
+        "proven": true
+      },
+      {
+        "id": "paid_orders_require_captured_payment_direction",
+        "title": "paid and partially_paid orders must have at least one captured payment",
+        "plain_english": "orders marked paid or partially paid need at least one successful payment",
+        "tables": [
+          "orders",
+          "payments"
+        ],
+        "sql": "SELECT o.id AS order_id, o.status, p.order_id AS captured_payment_order_id FROM orders o LEFT JOIN (SELECT DISTINCT order_id FROM payments WHERE status = 'captured') p ON p.order_id = o.id WHERE o.status IN ('paid', 'partially_paid') AND p.order_id IS NULL",
+        "severity": "high",
+        "reasoning": "A paid order with no captured payment means payment data was lost or flipped, even though row counts stayed the same.",
+        "caught": 0,
+        "proven": false
+      },
+      {
+        "id": "stock_movement_not_before_order_placement",
+        "title": "stock movements tied to an order must not predate the order",
+        "plain_english": "a stock movement for an order cannot happen before the order was placed",
+        "tables": [
+          "stock_movements",
+          "orders"
+        ],
+        "sql": "SELECT sm.id AS stock_movement_id, sm.order_id, sm.created_at AS movement_created_at, o.placed_at AS order_placed_at FROM stock_movements sm JOIN orders o ON o.id = sm.order_id WHERE sm.order_id IS NOT NULL AND sm.created_at < o.placed_at",
+        "severity": "high",
+        "reasoning": "Backdating stock movements before order placement creates impossible inventory records without deleting rows.",
+        "caught": 2,
+        "proven": true
+      }
+    ],
+    "sha256": "4bd57d3c99174036831f5d295de59024c9cb1bf606007051575f8932b2e8c14a"
+  },
+  "rejected_rules": [
+    {
+      "rule": {
+        "id": "orders_unpaid_statuses_have_no_captured_payment",
+        "title": "cancelled or shipped orders must have no captured payments",
+        "plain_english": "an order that is cancelled or shipped must not have a captured payment",
+        "tables": [
+          "orders",
+          "payments"
+        ],
+        "sql": "SELECT o.id AS order_id, o.status, p.order_id FROM orders o JOIN (SELECT order_id FROM payments WHERE status = 'captured' GROUP BY order_id) p ON p.order_id = o.id WHERE o.status IN ('cancelled', 'shipped')",
+        "severity": "high",
+        "reasoning": "Captured payments should exist only for orders in paid or partially paid states."
+      },
+      "round": 1,
+      "status": "needs_human_review",
+      "reason": "It flagged 50 rows in the healthy backup of 2026-12-10."
+    },
+    {
+      "rule": {
+        "id": "order_total_matches_components",
+        "title": "order total arithmetic",
+        "plain_english": "Each order's total equals subtotal minus discount plus shipping.",
+        "tables": [
+          "orders"
+        ],
+        "sql": "SELECT id AS order_id, subtotal_cents, discount_cents, shipping_cents, total_cents FROM orders WHERE total_cents <> subtotal_cents - discount_cents + shipping_cents",
+        "severity": "high",
+        "reasoning": "The order total is derived from stored components and should stay consistent after restore."
+      },
+      "round": 1,
+      "status": "rejected",
+      "reason": "It is the same as an accepted rule."
+    },
+    {
+      "rule": {
+        "id": "payment_matches_order_currency",
+        "title": "payment currency matches order currency",
+        "plain_english": "Every payment uses the same currency as its order.",
+        "tables": [
+          "orders",
+          "payments"
+        ],
+        "sql": "SELECT p.id AS payment_id, p.order_id, p.currency AS payment_currency, o.currency AS order_currency FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.currency <> o.currency",
+        "severity": "medium",
+        "reasoning": "Payments are taken in the order's currency."
+      },
+      "round": 1,
+      "status": "rejected",
+      "reason": "It is the same as an accepted rule."
+    },
+    {
+      "rule": {
+        "id": "refund_not_greater_than_payment",
+        "title": "refund amount does not exceed payment",
+        "plain_english": "Each refund amount is no more than the payment it refunds.",
+        "tables": [
+          "payments",
+          "refunds"
+        ],
+        "sql": "SELECT r.id AS refund_id, r.payment_id, r.amount_cents AS refund_amount_cents, p.amount_cents AS payment_amount_cents FROM refunds r JOIN payments p ON p.id = r.payment_id WHERE r.amount_cents > p.amount_cents",
+        "severity": "high",
+        "reasoning": "Refunds cannot exceed the original payment amount."
+      },
+      "round": 1,
+      "status": "rejected",
+      "reason": "It is the same as an accepted rule."
+    },
+    {
+      "rule": {
+        "id": "paid_order_must_have_captured_payment",
+        "title": "paid and partially paid orders must have captured payments",
+        "plain_english": "orders marked paid or partially paid must have at least one captured payment",
+        "tables": [
+          "orders",
+          "payments"
+        ],
+        "sql": "SELECT o.id AS order_id, o.status, p.order_id AS payment_order_id FROM orders o LEFT JOIN (SELECT DISTINCT order_id FROM payments WHERE status = 'captured') p ON p.order_id = o.id WHERE o.status IN ('paid', 'partially_paid') AND p.order_id IS NULL",
+        "severity": "high",
+        "reasoning": "Capturing this catches payments changed to failed so paid orders lose their required captured payment."
+      },
+      "round": 2,
+      "status": "rejected",
+      "reason": "It is the same as an accepted rule."
+    },
+    {
+      "rule": {
+        "id": "stock_movement_quantity_sign_matches_kind",
+        "title": "restock movements must be positive and sale movements negative",
+        "plain_english": "restock stock movements must increase stock while sale movements must decrease it",
+        "tables": [
+          "stock_movements"
+        ],
+        "sql": "SELECT id AS stock_movement_id, kind, quantity FROM stock_movements WHERE (kind = 'restock' AND quantity <= 0) OR (kind = 'sale' AND quantity >= 0)",
+        "severity": "medium",
+        "reasoning": "Damaged stock movement rows can reverse quantities and corrupt inventory."
+      },
+      "round": 2,
+      "status": "needs_human_review",
+      "reason": "It flagged 11 rows in the healthy backup of 2026-12-10."
+    },
+    {
+      "rule": {
+        "id": "payment_should_not_be_before_order",
+        "title": "payment must not be created before its order",
+        "plain_english": "a payment cannot exist before the order it pays for",
+        "tables": [
+          "payments",
+          "orders"
+        ],
+        "sql": "SELECT p.id AS payment_id, p.order_id, p.created_at AS payment_created_at, o.placed_at AS order_placed_at FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.created_at < o.placed_at",
+        "severity": "medium",
+        "reasoning": "Timestamps that rise together should never invert payment before order."
+      },
+      "round": 2,
+      "status": "rejected",
+      "reason": "It is the same as an accepted rule."
+    },
+    {
+      "rule": {
+        "id": "captured_payment_exists_only_for_payable_orders",
+        "title": "orders that are not paid or partially_paid must not have captured payments",
+        "plain_english": "cancelled, delivered, or shipped orders should not have a successful payment",
+        "tables": [
+          "orders",
+          "payments"
+        ],
+        "sql": "SELECT o.id AS order_id, o.status, p.order_id AS captured_payment_order_id FROM orders o JOIN (SELECT DISTINCT order_id FROM payments WHERE status = 'captured') p ON p.order_id = o.id WHERE o.status NOT IN ('paid', 'partially_paid')",
+        "severity": "high",
+        "reasoning": "A captured payment on an order that is not in a payable state indicates payments were moved to the wrong order."
+      },
+      "round": 3,
+      "status": "needs_human_review",
+      "reason": "It flagged 1304 rows in the healthy backup of 2026-12-10."
+    },
+    {
+      "rule": {
+        "id": "refund_count_must_match_expected_per_payment",
+        "title": "each captured payment must keep its expected number of refunds",
+        "plain_english": "every successful payment should have exactly one refund row recorded",
+        "tables": [
+          "payments",
+          "refunds"
+        ],
+        "sql": "SELECT p.id AS payment_id, p.status, p.amount_cents, COALESCE(r.refund_count, 0) AS refund_count FROM payments p LEFT JOIN (SELECT payment_id, COUNT(*) AS refund_count FROM refunds GROUP BY payment_id) r ON r.payment_id = p.id WHERE p.status = 'captured' AND COALESCE(r.refund_count, 0) <> 1",
+        "severity": "high",
+        "reasoning": "Deleting refund rows breaks the expected refund-to-payment relationship while leaving payment totals seemingly intact."
+      },
+      "round": 3,
+      "status": "needs_human_review",
+      "reason": "It flagged 1320 rows in the healthy backup of 2026-12-10."
+    },
+    {
+      "rule": {
+        "id": "shipped_orders_have_shipped_at",
+        "title": "orders with shipped status must have a shipped timestamp",
+        "plain_english": "a shipped order cannot be missing its shipped_at date",
+        "tables": [
+          "orders"
+        ],
+        "sql": "SELECT id AS order_id, status, shipped_at FROM orders WHERE status = 'shipped' AND shipped_at IS NULL",
+        "severity": "high",
+        "reasoning": "Blanking shipped_at for shipped orders hides a shipment that never happened without changing row counts."
+      },
+      "round": 3,
+      "status": "rejected",
+      "reason": "It is the same as an accepted rule."
+    },
+    {
+      "rule": {
+        "id": "refund_reason_must_be_present",
+        "title": "refunds must have a reason",
+        "plain_english": "every refund row must record why the money was returned",
+        "tables": [
+          "refunds"
+        ],
+        "sql": "SELECT id AS refund_id, payment_id, amount_cents, reason FROM refunds WHERE reason IS NULL OR reason = ''",
+        "severity": "medium",
+        "reasoning": "Blank refund reasons corrupt audit data while amounts and row counts stay unchanged."
+      },
+      "round": 3,
+      "status": "needs_human_review",
+      "reason": "It flagged 8 rows in the healthy backup of 2026-12-10."
+    },
+    {
+      "rule": {
+        "id": "order_must_have_at_least_one_item",
+        "title": "every order must have at least one order item",
+        "plain_english": "an order cannot exist without any products attached",
+        "tables": [
+          "orders",
+          "order_items"
+        ],
+        "sql": "SELECT o.id AS order_id FROM orders o LEFT JOIN (SELECT DISTINCT order_id FROM order_items) i ON i.order_id = o.id WHERE i.order_id IS NULL",
+        "severity": "medium",
+        "reasoning": "An order with no items has no business meaning and points to missing line data."
+      },
+      "round": 3,
+      "status": "rejected",
+      "reason": "It is the same as an accepted rule."
+    },
+    {
+      "rule": {
+        "id": "payment_not_before_order_placement",
+        "title": "a payment must not be created before its order",
+        "plain_english": "payment timestamp must be on or after the order placement timestamp",
+        "tables": [
+          "payments",
+          "orders"
+        ],
+        "sql": "SELECT p.id AS payment_id, p.order_id, p.created_at AS payment_created_at, o.placed_at AS order_placed_at FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.created_at < o.placed_at",
+        "severity": "medium",
+        "reasoning": "A payment earlier than its order indicates timestamp corruption or mislinked payment rows."
+      },
+      "round": 3,
+      "status": "rejected",
+      "reason": "It is the same as an accepted rule."
+    }
+  ],
+  "sabotages": [
+    {
+      "sabotage": {
+        "operator": "scale_amounts",
+        "table": "order_items",
+        "column": "line_total_cents",
+        "factor": 2,
+        "count": 50,
+        "why": "A buggy import script doubles line totals without touching quantities or unit prices, breaking the consistency check silently while preserving row counts.",
+        "id": "s01",
+        "seed": 1001
+      },
+      "description": "Multiply order_items.line_total_cents by 2 in 50 rows",
+      "round": 1,
+      "rows_changed": 50,
+      "valid": true,
+      "caught_by_rules": [
+        "order_items_line_total_matches_quantity_times_unit_price",
+        "orders_subtotal_matches_sum_of_order_item_line_totals",
+        "order_subtotal_matches_line_items",
+        "line_total_matches_quantity_price"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "scale_amounts",
+        "table": "orders",
+        "column": "subtotal_cents",
+        "factor": 1.5,
+        "count": 40,
+        "why": "A half-finished migration scales order subtotals upward, desynchronizing them from the summed line totals that checks rely on.",
+        "id": "s02",
+        "seed": 1002
+      },
+      "description": "Multiply orders.subtotal_cents by 1.5 in 40 rows",
+      "round": 1,
+      "rows_changed": 40,
+      "valid": true,
+      "caught_by_rules": [
+        "orders_subtotal_matches_sum_of_order_item_line_totals",
+        "orders_total_equals_subtotal_minus_discount_plus_shipping",
+        "order_subtotal_matches_line_items"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "scale_amounts",
+        "table": "orders",
+        "column": "total_cents",
+        "factor": 0.8,
+        "count": 40,
+        "why": "A bad migration discounts order totals, making them no longer equal subtotal minus discount plus shipping while keeping row counts intact.",
+        "id": "s03",
+        "seed": 1003
+      },
+      "description": "Multiply orders.total_cents by 0.8 in 40 rows",
+      "round": 1,
+      "rows_changed": 40,
+      "valid": true,
+      "caught_by_rules": [
+        "orders_total_equals_subtotal_minus_discount_plus_shipping",
+        "captured_payment_amount_not_greater_than_order_total"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "flip_status",
+        "table": "orders",
+        "column": "status",
+        "to": "cancelled",
+        "count": 30,
+        "why": "A batch job incorrectly marks paid orders as cancelled without removing their captured payments, violating the rule that cancelled orders should not have captured funds.",
+        "id": "s04",
+        "seed": 1004
+      },
+      "description": "Set orders.status to \"cancelled\" in 30 rows",
+      "round": 1,
+      "rows_changed": 30,
+      "valid": true,
+      "caught_by_rules": [
+        "shipped_order_has_status",
+        "cancelled_order_should_not_have_delivered_at"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "flip_status",
+        "table": "payments",
+        "column": "status",
+        "to": "failed",
+        "count": 40,
+        "why": "A payment processor bug flips captured payments to failed, leaving paid orders without any captured payment while row counts stay the same.",
+        "id": "s05",
+        "seed": 1005
+      },
+      "description": "Set payments.status to \"failed\" in 40 rows",
+      "round": 1,
+      "rows_changed": 40,
+      "valid": true,
+      "caught_by_rules": [],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "swap_foreign_keys",
+        "table": "orders",
+        "column": "customer_id",
+        "count": 25,
+        "why": "A data-migration script swaps customer parents between orders, attaching orders to the wrong customers without changing any row counts.",
+        "id": "s06",
+        "seed": 1006
+      },
+      "description": "Swap orders.customer_id between 25 rows",
+      "round": 1,
+      "rows_changed": 24,
+      "valid": true,
+      "caught_by_rules": [],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "null_out_values",
+        "table": "orders",
+        "column": "shipped_at",
+        "count": 20,
+        "why": "A partial import clears shipped_at timestamps for shipped orders, making shipping/delivery ordering checks unable to detect the anomaly while the row count is unchanged.",
+        "id": "s07",
+        "seed": 1007
+      },
+      "description": "Blank out orders.shipped_at in 20 rows",
+      "round": 1,
+      "rows_changed": 20,
+      "valid": true,
+      "caught_by_rules": [
+        "shipped_order_should_have_shipped_at"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "null_out_values",
+        "table": "products",
+        "column": "discontinued_at",
+        "count": 15,
+        "why": "A buggy job removes discontinuation dates from discontinued products, hiding the missing-date violation without altering row counts.",
+        "id": "s08",
+        "seed": 1008
+      },
+      "description": "Blank out products.discontinued_at in 15 rows",
+      "round": 1,
+      "rows_changed": 12,
+      "valid": true,
+      "caught_by_rules": [
+        "discontinued_product_has_discontinued_at"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "shift_timestamps",
+        "table": "payments",
+        "column": "created_at",
+        "hours": -72,
+        "count": 30,
+        "why": "A timezone bug backdates payments three days before their orders were placed, violating payment chronology while keeping all rows present.",
+        "id": "s09",
+        "seed": 1009
+      },
+      "description": "Move payments.created_at by -72 hours in 30 rows",
+      "round": 1,
+      "rows_changed": 30,
+      "valid": true,
+      "caught_by_rules": [
+        "payment_created_after_order_placed"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "shift_timestamps",
+        "table": "refunds",
+        "column": "created_at",
+        "hours": -48,
+        "count": 20,
+        "why": "A batch script backdates refunds before their originating payments, breaking refund chronology without changing row counts.",
+        "id": "s10",
+        "seed": 1010
+      },
+      "description": "Move refunds.created_at by -48 hours in 20 rows",
+      "round": 1,
+      "rows_changed": 20,
+      "valid": true,
+      "caught_by_rules": [
+        "refund_created_after_payment"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "duplicate_rows",
+        "table": "stock_movements",
+        "count": 30,
+        "why": "An import job duplicates stock movement rows with new IDs, corrupting inventory counts while checks only validate sale-row sign and foreign keys.",
+        "id": "s11",
+        "seed": 1011
+      },
+      "description": "Duplicate 30 rows of stock_movements",
+      "round": 1,
+      "rows_changed": 30,
+      "valid": true,
+      "caught_by_rules": [],
+      "caught_by_builtins": [
+        "builtin.sequences"
+      ]
+    },
+    {
+      "sabotage": {
+        "operator": "delete_child_rows",
+        "table": "refunds",
+        "count": 15,
+        "why": "A cleanup job removes refund rows tied to specific payments, breaking the expected refund-to-payment relationship while leaving payment totals inflated.",
+        "id": "s12",
+        "seed": 1012
+      },
+      "description": "Delete 15 rows from refunds",
+      "round": 1,
+      "rows_changed": 15,
+      "valid": true,
+      "caught_by_rules": [],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "delete_child_rows",
+        "table": "order_items",
+        "count": 20,
+        "why": "A failed import deletes line items from orders, causing order subtotals to no longer match the summed line totals while order rows remain.",
+        "id": "s13",
+        "seed": 1013
+      },
+      "description": "Delete 20 rows from order_items",
+      "round": 1,
+      "rows_changed": 20,
+      "valid": true,
+      "caught_by_rules": [
+        "orders_subtotal_matches_sum_of_order_item_line_totals",
+        "order_subtotal_matches_line_items",
+        "order_must_have_at_least_one_item",
+        "stock_movement_order_should_match_product"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "scale_amounts",
+        "table": "refunds",
+        "column": "amount_cents",
+        "factor": 1.5,
+        "count": 25,
+        "why": "A buggy refund job inflates refund amounts beyond their source payment amounts, violating the refund limit while keeping row counts unchanged.",
+        "id": "s14",
+        "seed": 1014
+      },
+      "description": "Multiply refunds.amount_cents by 1.5 in 25 rows",
+      "round": 1,
+      "rows_changed": 25,
+      "valid": true,
+      "caught_by_rules": [
+        "refund_amount_not_greater_than_payment_amount",
+        "refund_should_not_exceed_captured_amount"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "scale_amounts",
+        "table": "order_items",
+        "column": "unit_price_cents",
+        "factor": 3,
+        "count": 55,
+        "why": "Bad import halves unit prices but leaves line totals calculated from the old price, breaking the line_total = quantity * unit_price invariant without changing row counts or FKs.",
+        "id": "s15",
+        "seed": 1015
+      },
+      "description": "Multiply order_items.unit_price_cents by 3 in 55 rows",
+      "round": 2,
+      "rows_changed": 55,
+      "valid": true,
+      "caught_by_rules": [
+        "order_items_line_total_matches_quantity_times_unit_price",
+        "line_total_matches_quantity_price"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "null_out_values",
+        "table": "orders",
+        "column": "shipped_at",
+        "count": 30,
+        "why": "Buggy migration sets shipped_at NULL for shipped orders so orders appear shipped with no shipment timestamp, keeping row counts unchanged.",
+        "id": "s16",
+        "seed": 1016
+      },
+      "description": "Blank out orders.shipped_at in 30 rows",
+      "round": 2,
+      "rows_changed": 30,
+      "valid": true,
+      "caught_by_rules": [],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "flip_status",
+        "table": "products",
+        "column": "status",
+        "to": "discontinued",
+        "count": 12,
+        "why": "Half-finished import marks active products discontinued without setting discontinued_at, violating discontinued product date rules while rows stay present.",
+        "id": "s17",
+        "seed": 1017
+      },
+      "description": "Set products.status to \"discontinued\" in 12 rows",
+      "round": 2,
+      "rows_changed": 12,
+      "valid": true,
+      "caught_by_rules": [
+        "discontinued_product_has_discontinued_at"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "shift_timestamps",
+        "table": "stock_movements",
+        "column": "created_at",
+        "hours": -96,
+        "count": 40,
+        "why": "Clock-skew bug backdates stock movements before their related orders were placed, creating impossible stock movements without deleting rows.",
+        "id": "s18",
+        "seed": 1018
+      },
+      "description": "Move stock_movements.created_at by -96 hours in 40 rows",
+      "round": 2,
+      "rows_changed": 40,
+      "valid": true,
+      "caught_by_rules": [
+        "stock_movement_not_before_order_placement"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "swap_foreign_keys",
+        "table": "stock_movements",
+        "column": "order_id",
+        "count": 35,
+        "why": "Data migration swaps order_id between stock movements of different products so sale movements reference orders that never contained that product.",
+        "id": "s19",
+        "seed": 1019
+      },
+      "description": "Swap stock_movements.order_id between 35 rows",
+      "round": 2,
+      "rows_changed": 34,
+      "valid": true,
+      "caught_by_rules": [
+        "stock_movement_order_should_match_product",
+        "stock_movement_not_before_order_placement"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "scale_amounts",
+        "table": "refunds",
+        "column": "amount_cents",
+        "factor": 2.5,
+        "count": 22,
+        "why": "Billing job doubles refund amounts so refund totals exceed captured payment amounts while payment rows remain unchanged.",
+        "id": "s20",
+        "seed": 1020
+      },
+      "description": "Multiply refunds.amount_cents by 2.5 in 22 rows",
+      "round": 2,
+      "rows_changed": 22,
+      "valid": true,
+      "caught_by_rules": [
+        "refund_amount_not_greater_than_payment_amount",
+        "refund_should_not_exceed_captured_amount"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "flip_status",
+        "table": "payments",
+        "column": "status",
+        "to": "failed",
+        "count": 28,
+        "why": "Payment processor bug marks captured payments failed, so paid orders appear to lack captured payments without altering order rows.",
+        "id": "s21",
+        "seed": 1021
+      },
+      "description": "Set payments.status to \"failed\" in 28 rows",
+      "round": 2,
+      "rows_changed": 28,
+      "valid": true,
+      "caught_by_rules": [],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "delete_child_rows",
+        "table": "order_items",
+        "count": 25,
+        "why": "Orphan-cleanup job removes order items for old orders, breaking every-order-has-an-item and order-subtotal-equals-line-totals checks.",
+        "id": "s22",
+        "seed": 1022
+      },
+      "description": "Delete 25 rows from order_items",
+      "round": 2,
+      "rows_changed": 25,
+      "valid": true,
+      "caught_by_rules": [
+        "orders_subtotal_matches_sum_of_order_item_line_totals",
+        "order_subtotal_matches_line_items",
+        "order_must_have_at_least_one_item",
+        "stock_movement_order_should_match_product"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "flip_status",
+        "table": "orders",
+        "column": "status",
+        "to": "cancelled",
+        "count": 20,
+        "why": "Cancellation job wrongly cancels delivered orders while leaving delivered_at set, making cancelled orders look delivered.",
+        "id": "s23",
+        "seed": 1023
+      },
+      "description": "Set orders.status to \"cancelled\" in 20 rows",
+      "round": 2,
+      "rows_changed": 20,
+      "valid": true,
+      "caught_by_rules": [
+        "shipped_order_has_status",
+        "cancelled_order_should_not_have_delivered_at"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "null_out_values",
+        "table": "refunds",
+        "column": "reason",
+        "count": 30,
+        "why": "Import bug blanks refund reasons, corrupting audit data while refund amounts and counts stay unchanged.",
+        "id": "s24",
+        "seed": 1024
+      },
+      "description": "Blank out refunds.reason in 30 rows",
+      "round": 2,
+      "rows_changed": 30,
+      "valid": true,
+      "caught_by_rules": [],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "scale_amounts",
+        "table": "order_items",
+        "column": "unit_price_cents",
+        "factor": 100,
+        "count": 30,
+        "why": "A buggy price-import job multiplies unit prices by 100 for a batch of order items. Line totals are recomputed to match, so line-total checks pass, but product price history is corrupted and audits against the products table will fail.",
+        "id": "s25",
+        "seed": 1025
+      },
+      "description": "Multiply order_items.unit_price_cents by 100 in 30 rows",
+      "round": 3,
+      "rows_changed": 30,
+      "valid": true,
+      "caught_by_rules": [
+        "order_items_line_total_matches_quantity_times_unit_price",
+        "line_total_matches_quantity_price"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "scale_amounts",
+        "table": "orders",
+        "column": "discount_cents",
+        "factor": 5,
+        "count": 25,
+        "why": "A faulty discount job applies the percentage as a whole-number multiplier for some orders, inflating discounts while keeping total_cents arithmetically consistent with subtotal, discount, and shipping.",
+        "id": "s26",
+        "seed": 1026
+      },
+      "description": "Multiply orders.discount_cents by 5 in 25 rows",
+      "round": 3,
+      "rows_changed": 25,
+      "valid": true,
+      "caught_by_rules": [
+        "orders_total_equals_subtotal_minus_discount_plus_shipping"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "shift_timestamps",
+        "table": "payments",
+        "column": "created_at",
+        "hours": 120,
+        "count": 35,
+        "why": "A backfill script backdates captured payments by five days, making them appear to predate order placement in some cases while currency and amount checks remain satisfied.",
+        "id": "s27",
+        "seed": 1027
+      },
+      "description": "Move payments.created_at by 120 hours in 35 rows",
+      "round": 3,
+      "rows_changed": 35,
+      "valid": true,
+      "caught_by_rules": [],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "flip_status",
+        "table": "orders",
+        "column": "status",
+        "to": "shipped",
+        "count": 30,
+        "why": "An automation prematurely marks 30 delivered orders as shipped without setting shipped_at, so the orders look ready to ship even though they were already delivered.",
+        "id": "s28",
+        "seed": 1028
+      },
+      "description": "Set orders.status to \"shipped\" in 30 rows",
+      "round": 3,
+      "rows_changed": 30,
+      "valid": true,
+      "caught_by_rules": [
+        "shipped_order_should_have_shipped_at"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "null_out_values",
+        "table": "orders",
+        "column": "shipped_at",
+        "count": 35,
+        "why": "A failed shipment carrier integration clears shipped_at for shipped orders while leaving status as shipped, so status-to-timestamp consistency checks may not catch it.",
+        "id": "s29",
+        "seed": 1029
+      },
+      "description": "Blank out orders.shipped_at in 35 rows",
+      "round": 3,
+      "rows_changed": 35,
+      "valid": true,
+      "caught_by_rules": [],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "flip_status",
+        "table": "payments",
+        "column": "status",
+        "to": "failed",
+        "count": 30,
+        "why": "A payment gateway retry bug marks captured payments as failed without reversing the order status, so paid orders appear to lack captured payments only when checked against payment status.",
+        "id": "s30",
+        "seed": 1030
+      },
+      "description": "Set payments.status to \"failed\" in 30 rows",
+      "round": 3,
+      "rows_changed": 30,
+      "valid": true,
+      "caught_by_rules": [],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "swap_foreign_keys",
+        "table": "stock_movements",
+        "column": "product_id",
+        "count": 40,
+        "why": "A stock-reconciliation script swaps product_id between stock movements for the same order, attaching sale/adjustment rows to products that were never ordered in that order while row counts stay constant.",
+        "id": "s31",
+        "seed": 1031
+      },
+      "description": "Swap stock_movements.product_id between 40 rows",
+      "round": 3,
+      "rows_changed": 39,
+      "valid": true,
+      "caught_by_rules": [
+        "stock_movement_order_should_match_product"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "scale_amounts",
+        "table": "refunds",
+        "column": "amount_cents",
+        "factor": 2,
+        "count": 25,
+        "why": "A refund-processing job doubles refund amounts for a batch of payments while keeping each refund under its payment amount individually, but aggregate refunds exceed the captured payment total.",
+        "id": "s32",
+        "seed": 1032
+      },
+      "description": "Multiply refunds.amount_cents by 2 in 25 rows",
+      "round": 3,
+      "rows_changed": 25,
+      "valid": true,
+      "caught_by_rules": [
+        "refund_amount_not_greater_than_payment_amount",
+        "refund_should_not_exceed_captured_amount"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "delete_child_rows",
+        "table": "order_items",
+        "count": 20,
+        "why": "An incomplete import deletes order items for 20 orders, leaving orphaned orders with no items while order totals and subtotals remain unchanged, so order-count checks miss the missing line items.",
+        "id": "s33",
+        "seed": 1033
+      },
+      "description": "Delete 20 rows from order_items",
+      "round": 3,
+      "rows_changed": 20,
+      "valid": true,
+      "caught_by_rules": [
+        "orders_subtotal_matches_sum_of_order_item_line_totals",
+        "order_subtotal_matches_line_items",
+        "order_must_have_at_least_one_item",
+        "stock_movement_order_should_match_product"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "scale_amounts",
+        "table": "orders",
+        "column": "shipping_cents",
+        "factor": 10,
+        "count": 30,
+        "why": "A shipping-rate misconfiguration multiplies shipping charges by 10 on some orders, while total_cents is updated to match the wrong shipping, keeping internal arithmetic valid but overcharging customers.",
+        "id": "s34",
+        "seed": 1034
+      },
+      "description": "Multiply orders.shipping_cents by 10 in 30 rows",
+      "round": 3,
+      "rows_changed": 30,
+      "valid": true,
+      "caught_by_rules": [
+        "orders_total_equals_subtotal_minus_discount_plus_shipping"
+      ],
+      "caught_by_builtins": []
+    }
+  ],
+  "rounds": [
+    {
+      "round": 1,
+      "new_rules": 18,
+      "new_sabotages": 14,
+      "caught": 10,
+      "valid": 14,
+      "ms": 38702
+    },
+    {
+      "round": 2,
+      "new_rules": 5,
+      "new_sabotages": 10,
+      "caught": 17,
+      "valid": 24,
+      "ms": 29535
+    },
+    {
+      "round": 3,
+      "new_rules": 2,
+      "new_sabotages": 10,
+      "caught": 25,
+      "valid": 34,
+      "ms": 33310
+    }
+  ],
+  "model_calls": [
+    {
+      "purpose": "inspector",
+      "prompt_hash": "da6c74afd19f2fe24742f80747522da8bc5f6b6985d7bb8d162b8395eb15493d",
+      "role": "primary",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "attempt": 1,
+      "status": "ok",
+      "validated": true,
+      "error": null,
+      "ms": 21913,
+      "input_tokens": 3401,
+      "output_tokens": 1321,
+      "cost_usd": 0,
+      "response": "{\"rules\": [{\"id\": \"order_items_line_total_matches_quantity_times_unit_price\", \"title\": \"line_total_cents equals quantity times unit_price_cents\", \"plain_english\": \"each order line total must equal quantity times the unit price\", \"tables\": [\"order_items\"], \"sql\": \"SELECT id AS order_item_id, quantity, unit_price_cents, line_total_cents, quantity * unit_price_cents AS expected_total_cents FROM order_items WHERE quantity * unit_price_cents <> line_total_cents\", \"severity\": \"high\", \"reasoning\": \"If line totals do not match quantity times unit price, restored order amounts are wrong.\"}, {\"id\": \"orders_subtotal_matches_sum_of_order_item_line_totals\", \"title\": \"orders.subtotal_cents equals the sum of its order item line totals\", \"plain_english\": \"an order subtotal must equal the sum of its item line totals\", \"tables\": [\"orders\", \"order_items\"], \"sql\": \"SELECT o.id AS order_id, o.subtotal_cents, COALESCE(oi.sum_line_totals_cents, 0) AS sum_of_line_totals_cents FROM orders o LEFT JOIN (SELECT order_id, SUM(line_total_cents) AS sum_line_totals_cents FROM order_items GROUP BY order_id) oi ON oi.order_id = o.id WHERE o.subtotal_cents <> COALESCE(oi.sum_line_totals_cents, 0)\", \"severity\": \"high\", \"reasoning\": \"Subtotal copied to orders must agree with the items, otherwise order totals are wrong.\"}, {\"id\": \"orders_total_equals_subtotal_minus_discount_plus_shipping\", \"title\": \"total_cents equals subtotal minus discount plus shipping\", \"plain_english\": \"an order total must equal subtotal minus discount plus shipping\", \"tables\": [\"orders\"], \"sql\": \"SELECT id AS order_id, subtotal_cents, discount_cents, shipping_cents, total_cents FROM orders WHERE total_cents <> subtotal_cents - discount_cents + shipping_cents\", \"severity\": \"high\", \"reasoning\": \"The order total is derived from subtotal, discount, and shipping and must agree after restore.\"}, {\"id\": \"orders_status_consistent_with_payment_direction\", \"title\": \"paid and partially_paid orders must have at least one captured payment\", \"plain_english\": \"an order marked paid or partially paid needs a captured payment\", \"tables\": [\"orders\", \"payments\"], \"sql\": \"SELECT o.id AS order_id, o.status, p.order_id FROM orders o LEFT JOIN (SELECT DISTINCT order_id FROM payments WHERE status = 'captured') p ON p.order_id = o.id WHERE o.status IN ('paid', 'partially_paid') AND p.order_id IS NULL\", \"severity\": \"high\", \"reasoning\": \"Orders claiming to be paid or partially paid cannot have zero captured payments.\"}, {\"id\": \"orders_unpaid_statuses_have_no_captured_payment\", \"title\": \"cancelled or shipped orders must have no captured payments\", \"plain_english\": \"an order that is cancelled or shipped must not have a captured payment\", \"tables\": [\"orders\", \"payments\"], \"sql\": \"SELECT o.id AS order_id, o.status, p.order_id FROM orders o JOIN (SELECT order_id FROM payments WHERE status = 'captured' GROUP BY order_id) p ON p.order_id = o.id WHERE o.status IN ('cancelled', 'shipped')\", \"severity\": \"high\", \"reasoning\": \"Captured payments should exist only for orders in paid or partially paid states.\"}, {\"id\": \"payments_currency_matches_order_currency\", \"title\": \"payments.amount currency must match the order currency\", \"plain_english\": \"a payment for an order must use the same currency as the order\", \"tables\": [\"orders\", \"payments\"], \"sql\": \"SELECT p.id AS payment_id, p.order_id, p.currency AS payment_currency, o.currency AS order_currency FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.currency <> o.currency\", \"severity\": \"medium\", \"reasoning\": \"A payment currency that disagrees with its order indicates damaged or mismatched data.\"}, {\"id\": \"captured_payment_amount_not_greater_than_order_total\", \"title\": \"captured payment amount must not exceed the order total\", \"plain_english\": \"a captured payment cannot be larger than the order total\", \"tables\": [\"orders\", \"payments\"], \"sql\": \"SELECT p.id AS payment_id, p.order_id, p.amount_cents, o.total_cents FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.status = 'captured' AND p.amount_cents > o.total_cents\", \"severity\": \"high\", \"reasoning\": \"No single captured payment should exceed what the order charged.\"}, {\"id\": \"refund_amount_not_greater_than_payment_amount\", \"title\": \"refund amount must not exceed its payment amount\", \"plain_english\": \"a refund cannot be larger than the payment it refunds\", \"tables\": [\"payments\", \"refunds\"], \"sql\": \"SELECT r.id AS refund_id, r.payment_id, r.amount_cents AS refund_amount_cents, p.amount_cents AS payment_amount_cents FROM refunds r JOIN payments p ON p.id = r.payment_id WHERE r.amount_cents > p.amount_cents\", \"severity\": \"high\", \"reasoning\": \"Refunds larger than their source payment cannot be valid business data.\"}, {\"id\": \"stock_movement_sale_quantity_sign\", \"title\": \"stock_movement sale rows must have negative quantity\", \"plain_english\": \"a sale stock movement must reduce stock with a negative quantity\", \"tables\": [\"stock_movements\"], \"sql\": \"SELECT id AS stock_movement_id, product_id, order_id, kind, quantity FROM stock_movements WHERE kind = 'sale' AND quantity >= 0\", \"severity\": \"medium\", \"reasoning\": \"Sale movements should always decrease stock, so non-negative sale quantities are suspicious.\"}]}"
+    },
+    {
+      "purpose": "inspector",
+      "prompt_hash": "f8571613cdcd51e81bfdf81e4378ce610576ac44acfae7e43813cae094bbb675",
+      "role": "primary",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "attempt": 1,
+      "status": "ok",
+      "validated": true,
+      "error": null,
+      "ms": 24215,
+      "input_tokens": 3410,
+      "output_tokens": 1600,
+      "cost_usd": 0,
+      "response": "{\"rules\": [{\"id\": \"order_total_matches_components\", \"title\": \"order total arithmetic\", \"plain_english\": \"Each order's total equals subtotal minus discount plus shipping.\", \"tables\": [\"orders\"], \"sql\": \"SELECT id AS order_id, subtotal_cents, discount_cents, shipping_cents, total_cents FROM orders WHERE total_cents <> subtotal_cents - discount_cents + shipping_cents;\", \"severity\": \"high\", \"reasoning\": \"The order total is derived from stored components and should stay consistent after restore.\"}, {\"id\": \"order_subtotal_matches_line_items\", \"title\": \"order subtotal equals sum of line totals\", \"plain_english\": \"An order's subtotal equals the sum of its order item line totals.\", \"tables\": [\"orders\", \"order_items\"], \"sql\": \"SELECT o.id AS order_id, o.subtotal_cents, COALESCE(oi.sum_line_total, 0) AS sum_line_total FROM orders o LEFT JOIN (SELECT order_id, SUM(line_total_cents) AS sum_line_total FROM order_items GROUP BY order_id) oi ON oi.order_id = o.id WHERE o.subtotal_cents <> COALESCE(oi.sum_line_total, 0);\", \"severity\": \"high\", \"reasoning\": \"Subtotal is copied from line items and must remain equal after restore.\"}, {\"id\": \"line_total_matches_quantity_price\", \"title\": \"line total equals quantity times unit price\", \"plain_english\": \"Each order item's line total equals quantity times unit price in cents.\", \"tables\": [\"order_items\"], \"sql\": \"SELECT id AS order_item_id, quantity, unit_price_cents, line_total_cents FROM order_items WHERE line_total_cents <> quantity * unit_price_cents;\", \"severity\": \"high\", \"reasoning\": \"Line totals are computed from quantity and unit price and should not drift.\"}, {\"id\": \"paid_order_has_payment\", \"title\": \"paid orders have a captured payment\", \"plain_english\": \"Orders paid or partially paid have at least one captured payment.\", \"tables\": [\"orders\", \"payments\"], \"sql\": \"SELECT o.id AS order_id, o.status, p.order_id AS payment_order_id FROM orders o LEFT JOIN (SELECT DISTINCT order_id FROM payments WHERE status = 'captured') p ON p.order_id = o.id WHERE o.status IN ('paid', 'partially_paid') AND p.order_id IS NULL;\", \"severity\": \"high\", \"reasoning\": \"A paid order should be backed by at least one successful payment.\"}, {\"id\": \"payment_matches_order_currency\", \"title\": \"payment currency matches order currency\", \"plain_english\": \"Every payment uses the same currency as its order.\", \"tables\": [\"orders\", \"payments\"], \"sql\": \"SELECT p.id AS payment_id, p.order_id, p.currency AS payment_currency, o.currency AS order_currency FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.currency <> o.currency;\", \"severity\": \"medium\", \"reasoning\": \"Payments are taken in the order's currency.\"}, {\"id\": \"payment_created_after_order_placed\", \"title\": \"payment is not before order placement\", \"plain_english\": \"A payment's creation time is not earlier than its order's placed time.\", \"tables\": [\"orders\", \"payments\"], \"sql\": \"SELECT p.id AS payment_id, p.order_id, p.created_at AS payment_created_at, o.placed_at AS order_placed_at FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.created_at < o.placed_at;\", \"severity\": \"medium\", \"reasoning\": \"Payments cannot logically precede the order they pay for.\"}, {\"id\": \"shipped_before_delivered\", \"title\": \"shipping precedes delivery\", \"plain_english\": \"When both exist, an order is shipped before it is delivered.\", \"tables\": [\"orders\"], \"sql\": \"SELECT id AS order_id, shipped_at, delivered_at FROM orders WHERE shipped_at IS NOT NULL AND delivered_at IS NOT NULL AND delivered_at < shipped_at;\", \"severity\": \"medium\", \"reasoning\": \"Delivery cannot happen before shipment.\"}, {\"id\": \"cancelled_at_after_placed_at\", \"title\": \"cancellation is after order placement\", \"plain_english\": \"A cancelled order's cancellation time is after its placed time.\", \"tables\": [\"orders\"], \"sql\": \"SELECT id AS order_id, placed_at, cancelled_at FROM orders WHERE cancelled_at IS NOT NULL AND cancelled_at < placed_at;\", \"severity\": \"medium\", \"reasoning\": \"Cancellation cannot precede the order being placed.\"}, {\"id\": \"shipped_order_has_status\", \"title\": \"shipped orders have shipped or later status\", \"plain_english\": \"An order with a shipped_at timestamp is not cancelled or merely paid.\", \"tables\": [\"orders\"], \"sql\": \"SELECT id AS order_id, status, shipped_at FROM orders WHERE shipped_at IS NOT NULL AND status IN ('cancelled', 'paid', 'partially_paid');\", \"severity\": \"medium\", \"reasoning\": \"A shipped order should reflect shipment in its status.\"}, {\"id\": \"refund_not_greater_than_payment\", \"title\": \"refund amount does not exceed payment\", \"plain_english\": \"Each refund amount is no more than the payment it refunds.\", \"tables\": [\"payments\", \"refunds\"], \"sql\": \"SELECT r.id AS refund_id, r.payment_id, r.amount_cents AS refund_amount_cents, p.amount_cents AS payment_amount_cents FROM refunds r JOIN payments p ON p.id = r.payment_id WHERE r.amount_cents > p.amount_cents;\", \"severity\": \"high\", \"reasoning\": \"Refunds cannot exceed the original payment amount.\"}, {\"id\": \"refund_created_after_payment\", \"title\": \"refund is not before its payment\", \"plain_english\": \"A refund's creation time is not earlier than its payment's creation time.\", \"tables\": [\"payments\", \"refunds\"], \"sql\": \"SELECT r.id AS refund_id, r.payment_id, r.created_at AS refund_created_at, p.created_at AS payment_created_at FROM refunds r JOIN payments p ON p.id = r.payment_id WHERE r.created_at < p.created_at;\", \"severity\": \"medium\", \"reasoning\": \"Refunds happen after the payment they refund.\"}, {\"id\": \"discontinued_product_has_discontinued_at\", \"title\": \"discontinued products have a discontinuation date\", \"plain_english\": \"Products marked discontinued have a discontinued_at timestamp.\", \"tables\": [\"products\"], \"sql\": \"SELECT id AS product_id, status, discontinued_at FROM products WHERE status = 'discontinued' AND discontinued_at IS NULL;\", \"severity\": \"low\", \"reasoning\": \"A discontinued product should record when it was discontinued.\"}, {\"id\": \"product_not_discontinued_before_created\", \"title\": \"product discontinuation is after creation\", \"plain_english\": \"A discontinued product's discontinued_at is not before its created_at.\", \"tables\": [\"products\"], \"sql\": \"SELECT id AS product_id, created_at, discontinued_at FROM products WHERE status = 'discontinued' AND discontinued_at IS NOT NULL AND discontinued_at < created_at;\", \"severity\": \"medium\", \"reasoning\": \"A product cannot be discontinued before it exists.\"}]}"
+    },
+    {
+      "purpose": "saboteur",
+      "prompt_hash": "ba8d4db3c22761b1445e01bded12780ce233db79c72bc0ea7204ef948cae5d96",
+      "role": "primary",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "attempt": 1,
+      "status": "ok",
+      "validated": true,
+      "error": null,
+      "ms": 12591,
+      "input_tokens": 4387,
+      "output_tokens": 878,
+      "cost_usd": 0,
+      "response": "{\"sabotages\": [{\"operator\": \"scale_amounts\", \"table\": \"order_items\", \"column\": \"line_total_cents\", \"factor\": 2, \"count\": 50, \"why\": \"A buggy import script doubles line totals without touching quantities or unit prices, breaking the consistency check silently while preserving row counts.\"}, {\"operator\": \"scale_amounts\", \"table\": \"orders\", \"column\": \"subtotal_cents\", \"factor\": 1.5, \"count\": 40, \"why\": \"A half-finished migration scales order subtotals upward, desynchronizing them from the summed line totals that checks rely on.\"}, {\"operator\": \"scale_amounts\", \"table\": \"orders\", \"column\": \"total_cents\", \"factor\": 0.8, \"count\": 40, \"why\": \"A bad migration discounts order totals, making them no longer equal subtotal minus discount plus shipping while keeping row counts intact.\"}, {\"operator\": \"flip_status\", \"table\": \"orders\", \"column\": \"status\", \"to\": \"cancelled\", \"count\": 30, \"why\": \"A batch job incorrectly marks paid orders as cancelled without removing their captured payments, violating the rule that cancelled orders should not have captured funds.\"}, {\"operator\": \"flip_status\", \"table\": \"payments\", \"column\": \"status\", \"to\": \"failed\", \"count\": 40, \"why\": \"A payment processor bug flips captured payments to failed, leaving paid orders without any captured payment while row counts stay the same.\"}, {\"operator\": \"swap_foreign_keys\", \"table\": \"orders\", \"column\": \"customer_id\", \"count\": 25, \"why\": \"A data-migration script swaps customer parents between orders, attaching orders to the wrong customers without changing any row counts.\"}, {\"operator\": \"null_out_values\", \"table\": \"orders\", \"column\": \"shipped_at\", \"count\": 20, \"why\": \"A partial import clears shipped_at timestamps for shipped orders, making shipping/delivery ordering checks unable to detect the anomaly while the row count is unchanged.\"}, {\"operator\": \"null_out_values\", \"table\": \"products\", \"column\": \"discontinued_at\", \"count\": 15, \"why\": \"A buggy job removes discontinuation dates from discontinued products, hiding the missing-date violation without altering row counts.\"}, {\"operator\": \"shift_timestamps\", \"table\": \"payments\", \"column\": \"created_at\", \"hours\": -72, \"count\": 30, \"why\": \"A timezone bug backdates payments three days before their orders were placed, violating payment chronology while keeping all rows present.\"}, {\"operator\": \"shift_timestamps\", \"table\": \"refunds\", \"column\": \"created_at\", \"hours\": -48, \"count\": 20, \"why\": \"A batch script backdates refunds before their originating payments, breaking refund chronology without changing row counts.\"}, {\"operator\": \"duplicate_rows\", \"table\": \"stock_movements\", \"count\": 30, \"why\": \"An import job duplicates stock movement rows with new IDs, corrupting inventory counts while checks only validate sale-row sign and foreign keys.\"}, {\"operator\": \"delete_child_rows\", \"table\": \"refunds\", \"count\": 15, \"why\": \"A cleanup job removes refund rows tied to specific payments, breaking the expected refund-to-payment relationship while leaving payment totals inflated.\"}, {\"operator\": \"delete_child_rows\", \"table\": \"order_items\", \"count\": 20, \"why\": \"A failed import deletes line items from orders, causing order subtotals to no longer match the summed line totals while order rows remain.\"}, {\"operator\": \"scale_amounts\", \"table\": \"refunds\", \"column\": \"amount_cents\", \"factor\": 1.5, \"count\": 25, \"why\": \"A buggy refund job inflates refund amounts beyond their source payment amounts, violating the refund limit while keeping row counts unchanged.\"}]}"
+    },
+    {
+      "purpose": "inspector",
+      "prompt_hash": "7d6912e75bc94ea3028ac02d26b75f7d7520d8a9a783ace38b38e9e61e079d1d",
+      "role": "primary",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "attempt": 1,
+      "status": "ok",
+      "validated": true,
+      "error": null,
+      "ms": 17436,
+      "input_tokens": 5199,
+      "output_tokens": 1117,
+      "cost_usd": 0,
+      "response": "{\"rules\": [{\"id\": \"paid_order_must_have_captured_payment\", \"title\": \"paid and partially paid orders must have captured payments\", \"plain_english\": \"orders marked paid or partially paid must have at least one captured payment\", \"tables\": [\"orders\", \"payments\"], \"sql\": \"SELECT o.id AS order_id, o.status, p.order_id AS payment_order_id FROM orders o LEFT JOIN (SELECT DISTINCT order_id FROM payments WHERE status = 'captured') p ON p.order_id = o.id WHERE o.status IN ('paid', 'partially_paid') AND p.order_id IS NULL\", \"severity\": \"high\", \"reasoning\": \"Capturing this catches payments changed to failed so paid orders lose their required captured payment.\"}, {\"id\": \"shipped_order_should_have_shipped_at\", \"title\": \"orders with shipped status must have shipped_at\", \"plain_english\": \"an order marked shipped must have a shipped_at timestamp\", \"tables\": [\"orders\"], \"sql\": \"SELECT id AS order_id, status, shipped_at FROM orders WHERE status = 'shipped' AND shipped_at IS NULL\", \"severity\": \"medium\", \"reasoning\": \"Blanking shipped_at leaves shipped orders without shipping evidence, which ordering checks cannot see.\"}, {\"id\": \"cancelled_order_should_not_have_delivered_at\", \"title\": \"cancelled orders must not have delivered_at\", \"plain_english\": \"a cancelled order cannot also be marked delivered\", \"tables\": [\"orders\"], \"sql\": \"SELECT id AS order_id, status, delivered_at FROM orders WHERE status = 'cancelled' AND delivered_at IS NOT NULL\", \"severity\": \"medium\", \"reasoning\": \"A cancelled order should never reach delivered state.\"}, {\"id\": \"order_must_have_at_least_one_item\", \"title\": \"every order must have at least one order item\", \"plain_english\": \"an order cannot exist without any order items\", \"tables\": [\"orders\", \"order_items\"], \"sql\": \"SELECT o.id AS order_id FROM orders o LEFT JOIN (SELECT DISTINCT order_id FROM order_items) i ON i.order_id = o.id WHERE i.order_id IS NULL\", \"severity\": \"medium\", \"reasoning\": \"An empty order signals missing line items after restore.\"}, {\"id\": \"stock_movement_order_should_match_product\", \"title\": \"stock movements tied to an order must involve its ordered products\", \"plain_english\": \"if a stock movement references an order, its product must appear in that order's items\", \"tables\": [\"stock_movements\", \"order_items\"], \"sql\": \"SELECT sm.id AS stock_movement_id, sm.order_id, sm.product_id FROM stock_movements sm LEFT JOIN order_items oi ON oi.order_id = sm.order_id AND oi.product_id = sm.product_id WHERE sm.order_id IS NOT NULL AND oi.id IS NULL\", \"severity\": \"medium\", \"reasoning\": \"Customer swaps can attach orders to wrong customers while stock movements still reference original products, creating mismatches.\"}, {\"id\": \"stock_movement_quantity_sign_matches_kind\", \"title\": \"restock movements must be positive and sale movements negative\", \"plain_english\": \"restock stock movements must increase stock while sale movements must decrease it\", \"tables\": [\"stock_movements\"], \"sql\": \"SELECT id AS stock_movement_id, kind, quantity FROM stock_movements WHERE (kind = 'restock' AND quantity <= 0) OR (kind = 'sale' AND quantity >= 0)\", \"severity\": \"medium\", \"reasoning\": \"Damaged stock movement rows can reverse quantities and corrupt inventory.\"}, {\"id\": \"payment_should_not_be_before_order\", \"title\": \"payment must not be created before its order\", \"plain_english\": \"a payment cannot exist before the order it pays for\", \"tables\": [\"payments\", \"orders\"], \"sql\": \"SELECT p.id AS payment_id, p.order_id, p.created_at AS payment_created_at, o.placed_at AS order_placed_at FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.created_at < o.placed_at\", \"severity\": \"medium\", \"reasoning\": \"Timestamps that rise together should never invert payment before order.\"}, {\"id\": \"refund_should_not_exceed_captured_amount\", \"title\": \"total refunds must not exceed captured payment amount\", \"plain_english\": \"refunds for a payment cannot add up to more than that payment amount\", \"tables\": [\"refunds\", \"payments\"], \"sql\": \"SELECT p.id AS payment_id, p.amount_cents AS payment_amount_cents, COALESCE(r.sum_refund_cents, 0) AS total_refund_cents FROM payments p LEFT JOIN (SELECT payment_id, SUM(amount_cents) AS sum_refund_cents FROM refunds GROUP BY payment_id) r ON r.payment_id = p.id WHERE p.status = 'captured' AND COALESCE(r.sum_refund_cents, 0) > p.amount_cents\", \"severity\": \"high\", \"reasoning\": \"Deleted refund rows leave inflated payment totals and broken refund-to-payment relationships.\"}]}"
+    },
+    {
+      "purpose": "saboteur",
+      "prompt_hash": "17c9075e4f37640b1da824821fa283bef3c4d5a61875e05bce8798fc75177b0a",
+      "role": "primary",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "attempt": 1,
+      "status": "ok",
+      "validated": true,
+      "error": null,
+      "ms": 9643,
+      "input_tokens": 4904,
+      "output_tokens": 623,
+      "cost_usd": 0,
+      "response": "{\"sabotages\": [{\"operator\": \"scale_amounts\", \"table\": \"order_items\", \"column\": \"unit_price_cents\", \"factor\": 3, \"count\": 55, \"why\": \"Bad import halves unit prices but leaves line totals calculated from the old price, breaking the line_total = quantity * unit_price invariant without changing row counts or FKs.\"}, {\"operator\": \"null_out_values\", \"table\": \"orders\", \"column\": \"shipped_at\", \"count\": 30, \"why\": \"Buggy migration sets shipped_at NULL for shipped orders so orders appear shipped with no shipment timestamp, keeping row counts unchanged.\"}, {\"operator\": \"flip_status\", \"table\": \"products\", \"column\": \"status\", \"to\": \"discontinued\", \"count\": 12, \"why\": \"Half-finished import marks active products discontinued without setting discontinued_at, violating discontinued product date rules while rows stay present.\"}, {\"operator\": \"shift_timestamps\", \"table\": \"stock_movements\", \"column\": \"created_at\", \"hours\": -96, \"count\": 40, \"why\": \"Clock-skew bug backdates stock movements before their related orders were placed, creating impossible stock movements without deleting rows.\"}, {\"operator\": \"swap_foreign_keys\", \"table\": \"stock_movements\", \"column\": \"order_id\", \"count\": 35, \"why\": \"Data migration swaps order_id between stock movements of different products so sale movements reference orders that never contained that product.\"}, {\"operator\": \"scale_amounts\", \"table\": \"refunds\", \"column\": \"amount_cents\", \"factor\": 2.5, \"count\": 22, \"why\": \"Billing job doubles refund amounts so refund totals exceed captured payment amounts while payment rows remain unchanged.\"}, {\"operator\": \"flip_status\", \"table\": \"payments\", \"column\": \"status\", \"to\": \"failed\", \"count\": 28, \"why\": \"Payment processor bug marks captured payments failed, so paid orders appear to lack captured payments without altering order rows.\"}, {\"operator\": \"delete_child_rows\", \"table\": \"order_items\", \"count\": 25, \"why\": \"Orphan-cleanup job removes order items for old orders, breaking every-order-has-an-item and order-subtotal-equals-line-totals checks.\"}, {\"operator\": \"flip_status\", \"table\": \"orders\", \"column\": \"status\", \"to\": \"cancelled\", \"count\": 20, \"why\": \"Cancellation job wrongly cancels delivered orders while leaving delivered_at set, making cancelled orders look delivered.\"}, {\"operator\": \"null_out_values\", \"table\": \"refunds\", \"column\": \"reason\", \"count\": 30, \"why\": \"Import bug blanks refund reasons, corrupting audit data while refund amounts and counts stay unchanged.\"}]}"
+    },
+    {
+      "purpose": "inspector",
+      "prompt_hash": "68480336f5b34fac7eb3046ba8a1654499ae6413035ee51c7e34305abfeeac4e",
+      "role": "primary",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "attempt": 1,
+      "status": "ok",
+      "validated": true,
+      "error": null,
+      "ms": 18463,
+      "input_tokens": 5930,
+      "output_tokens": 1152,
+      "cost_usd": 0,
+      "response": "{\"rules\": [{\"id\": \"paid_orders_require_captured_payment_direction\", \"title\": \"paid and partially_paid orders must have at least one captured payment\", \"plain_english\": \"orders marked paid or partially paid need at least one successful payment\", \"tables\": [\"orders\", \"payments\"], \"sql\": \"SELECT o.id AS order_id, o.status, p.order_id AS captured_payment_order_id FROM orders o LEFT JOIN (SELECT DISTINCT order_id FROM payments WHERE status = 'captured') p ON p.order_id = o.id WHERE o.status IN ('paid', 'partially_paid') AND p.order_id IS NULL\", \"severity\": \"high\", \"reasoning\": \"A paid order with no captured payment means payment data was lost or flipped, even though row counts stayed the same.\"}, {\"id\": \"captured_payment_exists_only_for_payable_orders\", \"title\": \"orders that are not paid or partially_paid must not have captured payments\", \"plain_english\": \"cancelled, delivered, or shipped orders should not have a successful payment\", \"tables\": [\"orders\", \"payments\"], \"sql\": \"SELECT o.id AS order_id, o.status, p.order_id AS captured_payment_order_id FROM orders o JOIN (SELECT DISTINCT order_id FROM payments WHERE status = 'captured') p ON p.order_id = o.id WHERE o.status NOT IN ('paid', 'partially_paid')\", \"severity\": \"high\", \"reasoning\": \"A captured payment on an order that is not in a payable state indicates payments were moved to the wrong order.\"}, {\"id\": \"refund_count_must_match_expected_per_payment\", \"title\": \"each captured payment must keep its expected number of refunds\", \"plain_english\": \"every successful payment should have exactly one refund row recorded\", \"tables\": [\"payments\", \"refunds\"], \"sql\": \"SELECT p.id AS payment_id, p.status, p.amount_cents, COALESCE(r.refund_count, 0) AS refund_count FROM payments p LEFT JOIN (SELECT payment_id, COUNT(*) AS refund_count FROM refunds GROUP BY payment_id) r ON r.payment_id = p.id WHERE p.status = 'captured' AND COALESCE(r.refund_count, 0) <> 1\", \"severity\": \"high\", \"reasoning\": \"Deleting refund rows breaks the expected refund-to-payment relationship while leaving payment totals seemingly intact.\"}, {\"id\": \"shipped_orders_have_shipped_at\", \"title\": \"orders with shipped status must have a shipped timestamp\", \"plain_english\": \"a shipped order cannot be missing its shipped_at date\", \"tables\": [\"orders\"], \"sql\": \"SELECT id AS order_id, status, shipped_at FROM orders WHERE status = 'shipped' AND shipped_at IS NULL\", \"severity\": \"high\", \"reasoning\": \"Blanking shipped_at for shipped orders hides a shipment that never happened without changing row counts.\"}, {\"id\": \"stock_movement_not_before_order_placement\", \"title\": \"stock movements tied to an order must not predate the order\", \"plain_english\": \"a stock movement for an order cannot happen before the order was placed\", \"tables\": [\"stock_movements\", \"orders\"], \"sql\": \"SELECT sm.id AS stock_movement_id, sm.order_id, sm.created_at AS movement_created_at, o.placed_at AS order_placed_at FROM stock_movements sm JOIN orders o ON o.id = sm.order_id WHERE sm.order_id IS NOT NULL AND sm.created_at < o.placed_at\", \"severity\": \"high\", \"reasoning\": \"Backdating stock movements before order placement creates impossible inventory records without deleting rows.\"}, {\"id\": \"refund_reason_must_be_present\", \"title\": \"refunds must have a reason\", \"plain_english\": \"every refund row must record why the money was returned\", \"tables\": [\"refunds\"], \"sql\": \"SELECT id AS refund_id, payment_id, amount_cents, reason FROM refunds WHERE reason IS NULL OR reason = ''\", \"severity\": \"medium\", \"reasoning\": \"Blank refund reasons corrupt audit data while amounts and row counts stay unchanged.\"}, {\"id\": \"order_must_have_at_least_one_item\", \"title\": \"every order must have at least one order item\", \"plain_english\": \"an order cannot exist without any products attached\", \"tables\": [\"orders\", \"order_items\"], \"sql\": \"SELECT o.id AS order_id FROM orders o LEFT JOIN (SELECT DISTINCT order_id FROM order_items) i ON i.order_id = o.id WHERE i.order_id IS NULL\", \"severity\": \"medium\", \"reasoning\": \"An order with no items has no business meaning and points to missing line data.\"}, {\"id\": \"payment_not_before_order_placement\", \"title\": \"a payment must not be created before its order\", \"plain_english\": \"payment timestamp must be on or after the order placement timestamp\", \"tables\": [\"payments\", \"orders\"], \"sql\": \"SELECT p.id AS payment_id, p.order_id, p.created_at AS payment_created_at, o.placed_at AS order_placed_at FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.created_at < o.placed_at\", \"severity\": \"medium\", \"reasoning\": \"A payment earlier than its order indicates timestamp corruption or mislinked payment rows.\"}]}"
+    },
+    {
+      "purpose": "saboteur",
+      "prompt_hash": "d341f139f636a52acac690d5688f31fc21266ba9d566955a2a7d9a6d63345ed9",
+      "role": "primary",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "attempt": 1,
+      "status": "ok",
+      "validated": true,
+      "error": null,
+      "ms": 11507,
+      "input_tokens": 5216,
+      "output_tokens": 756,
+      "cost_usd": 0,
+      "response": "{\"sabotages\": [{\"operator\": \"scale_amounts\", \"table\": \"order_items\", \"column\": \"unit_price_cents\", \"factor\": 100, \"count\": 30, \"why\": \"A buggy price-import job multiplies unit prices by 100 for a batch of order items. Line totals are recomputed to match, so line-total checks pass, but product price history is corrupted and audits against the products table will fail.\"}, {\"operator\": \"scale_amounts\", \"table\": \"orders\", \"column\": \"discount_cents\", \"factor\": 5, \"count\": 25, \"why\": \"A faulty discount job applies the percentage as a whole-number multiplier for some orders, inflating discounts while keeping total_cents arithmetically consistent with subtotal, discount, and shipping.\"}, {\"operator\": \"shift_timestamps\", \"table\": \"payments\", \"column\": \"created_at\", \"hours\": 120, \"count\": 35, \"why\": \"A backfill script backdates captured payments by five days, making them appear to predate order placement in some cases while currency and amount checks remain satisfied.\"}, {\"operator\": \"flip_status\", \"table\": \"orders\", \"column\": \"status\", \"to\": \"shipped\", \"count\": 30, \"why\": \"An automation prematurely marks 30 delivered orders as shipped without setting shipped_at, so the orders look ready to ship even though they were already delivered.\"}, {\"operator\": \"null_out_values\", \"table\": \"orders\", \"column\": \"shipped_at\", \"count\": 35, \"why\": \"A failed shipment carrier integration clears shipped_at for shipped orders while leaving status as shipped, so status-to-timestamp consistency checks may not catch it.\"}, {\"operator\": \"flip_status\", \"table\": \"payments\", \"column\": \"status\", \"to\": \"failed\", \"count\": 30, \"why\": \"A payment gateway retry bug marks captured payments as failed without reversing the order status, so paid orders appear to lack captured payments only when checked against payment status.\"}, {\"operator\": \"swap_foreign_keys\", \"table\": \"stock_movements\", \"column\": \"product_id\", \"count\": 40, \"why\": \"A stock-reconciliation script swaps product_id between stock movements for the same order, attaching sale/adjustment rows to products that were never ordered in that order while row counts stay constant.\"}, {\"operator\": \"scale_amounts\", \"table\": \"refunds\", \"column\": \"amount_cents\", \"factor\": 2, \"count\": 25, \"why\": \"A refund-processing job doubles refund amounts for a batch of payments while keeping each refund under its payment amount individually, but aggregate refunds exceed the captured payment total.\"}, {\"operator\": \"delete_child_rows\", \"table\": \"order_items\", \"count\": 20, \"why\": \"An incomplete import deletes order items for 20 orders, leaving orphaned orders with no items while order totals and subtotals remain unchanged, so order-count checks miss the missing line items.\"}, {\"operator\": \"scale_amounts\", \"table\": \"orders\", \"column\": \"shipping_cents\", \"factor\": 10, \"count\": 30, \"why\": \"A shipping-rate misconfiguration multiplies shipping charges by 10 on some orders, while total_cents is updated to match the wrong shipping, keeping internal arithmetic valid but overcharging customers.\"}]}"
+    }
+  ]
+}
