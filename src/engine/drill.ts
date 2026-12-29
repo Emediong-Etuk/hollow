@@ -8,7 +8,7 @@ import type { RuleSet } from "./ruleset.ts";
 import { runRule, type RuleResult } from "./rules.ts";
 import { decideVerdict, type CheckOutcome, type VerdictInput, type VerdictResult } from "./verdict.ts";
 
-export type StepName = "receive" | "inspect" | "restore" | "checks" | "verdict" | "cleanup";
+export type StepName = "receive" | "inspect" | "restore" | "checks" | "verdict" | "cleanup" | "learn";
 export interface Step {
   name: StepName;
   status: "ok" | "problem" | "error";

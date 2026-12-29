@@ -66,7 +66,7 @@ export async function ensureRoles(): Promise<void> {
 
 /** Tracks the scratch databases of one run, so all of them can be dropped even after a failure. */
 export class Scratch {
-  readonly prefix = `hl_${randomBytes(5).toString("hex")}`;
+  readonly prefix = `${config.scratchPrefix}_${randomBytes(5).toString("hex")}`;
   #n = 0;
   #open = new Set<string>();
 
@@ -93,7 +93,7 @@ export class Scratch {
 /** Removes databases a crashed process left behind. Call only at start-up, when no run is active. */
 export async function dropLeftovers(): Promise<number> {
   return withClient("postgres", "postgres", async (c) => {
-    const { rows } = await c.query<{ datname: string }>(String.raw`SELECT datname FROM pg_database WHERE datname LIKE 'hl\_%'`);
+    const { rows } = await c.query<{ datname: string }>("SELECT datname FROM pg_database WHERE starts_with(datname, $1)", [`${config.scratchPrefix}_`]);
     for (const r of rows) await c.query(`DROP DATABASE IF EXISTS ${quoteIdent(r.datname)} WITH (FORCE)`);
     return rows.length;
   });

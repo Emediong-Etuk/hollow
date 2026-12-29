@@ -26,8 +26,8 @@ export interface ClientOptions {
   onCall?: (c: ModelCall) => Promise<void> | void;
   /** Returns an already validated answer to the same prompt, so a restarted run does not pay for it twice. */
   lookup?: (promptHash: string) => Promise<string | null>;
-  /** Throws if another call would go over a limit. */
-  beforeCall?: () => void;
+  /** Throws ModelUnavailableError if another call would go over a limit. */
+  beforeCall?: () => Promise<void> | void;
   timeoutMs?: number;
   sleep?: (ms: number) => Promise<void>;
   fetch?: typeof fetch;
@@ -78,7 +78,7 @@ export class ModelClient {
     let retried = false; // One retry for a timeout or server error.
     let corrected = false; // One chance to fix an answer that does not validate.
     for (let attempt = 1; ; attempt++) {
-      this.#o.beforeCall?.();
+      await this.#o.beforeCall?.();
       const t0 = performance.now();
       const r = await this.#request(t, messages);
       const record = (status: ModelCall["status"], error: string | null, validated: boolean) =>
