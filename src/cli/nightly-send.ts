@@ -1,9 +1,10 @@
-/** Sends one backup to a running Hollow, waits for the verdict, and exits with an error unless it is SAFE. */
+/** Sends one backup to a running Hollow, waits for the verdict, and exits with an error unless it is SAFE. With --no-rules-yet, a database that has no rules gives a warning instead. */
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { errorMessage } from "../errors.ts";
+import { nightlyOutcome } from "./nightly-outcome.ts";
 
-const { values: a } = parseArgs({ options: { file: { type: "string" }, database: { type: "string" }, "backup-time": { type: "string" }, trigger: { type: "string" }, key: { type: "string" } } });
+const { values: a } = parseArgs({ options: { file: { type: "string" }, database: { type: "string" }, "backup-time": { type: "string" }, trigger: { type: "string" }, key: { type: "string" }, "no-rules-yet": { type: "boolean", default: false } } });
 const [url, token] = [process.env.HOLLOW_URL?.replace(/\/$/, ""), process.env.NIGHTLY_TOKEN];
 if (!url || !token) throw new Error("Set HOLLOW_URL and NIGHTLY_TOKEN.");
 if (!a.file || !a.database || !a["backup-time"] || !a.trigger || !a.key) throw new Error("Needs --file, --database, --backup-time, --trigger and --key.");
@@ -44,4 +45,6 @@ console.log(`Drill ${id}`);
 const d = await until("The drill", 10, `/api/drills/${id}`, {}, (_s, b) => (b.status === "done" ? (b as { verdict: string; reasons: string[]; warnings: string[] }) : undefined));
 console.log(`${a.database}: ${d.verdict.replaceAll("_", " ")}`);
 for (const x of [...d.reasons, ...d.warnings]) console.log(`  - ${x}`);
-process.exitCode = d.verdict === "SAFE" ? 0 : 1;
+const outcome = nightlyOutcome(d, a["no-rules-yet"]);
+if (outcome === "warn") console.log(`::warning title=${a.database} could not be verified::The backup arrived, but no rules have been learned for this database yet. It has not been checked.`);
+process.exitCode = outcome === "fail" ? 1 : 0;

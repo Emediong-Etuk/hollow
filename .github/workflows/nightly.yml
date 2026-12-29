@@ -49,4 +49,4 @@ jobs:
           mkdir -p .work
           TIME=$(date -u +%FT%TZ)
           "$PG_BIN/pg_dump" --format=custom --no-owner --no-privileges --file=.work/hollow.dump
-          node src/cli/nightly-send.ts --file .work/hollow.dump --database hollow --backup-time "$TIME" --trigger "$TRIGGER" --key "$KEY-hollow"
+          node src/cli/nightly-send.ts --file .work/hollow.dump --database hollow --backup-time "$TIME" --trigger "$TRIGGER" --key "$KEY-hollow" --no-rules-yet # Remove the flag once this database has rules.

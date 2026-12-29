@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { nightlyOutcome } from "../src/cli/nightly-outcome.ts";
 import { decideVerdict, type CheckOutcome, type VerdictInput } from "../src/engine/verdict.ts";
 
 const check = (o: Partial<CheckOutcome> = {}): CheckOutcome => ({ id: "c", title: "A check", kind: "proven", outcome: "pass", ...o });
@@ -45,5 +46,19 @@ describe("COULD NOT VERIFY", () => {
     const r = decideVerdict(input({ checks: [check(), check({ kind: "unproven", outcome: "fail" })] }));
     expect(r.verdict).toBe("COULD_NOT_VERIFY");
     expect(r.warnings).toHaveLength(1);
+  });
+});
+
+describe("the nightly job", () => {
+  const none = ["No rules have been learned for this database yet."];
+  it("passes only on SAFE", () => {
+    expect(nightlyOutcome({ verdict: "SAFE", reasons: [] }, false)).toBe("pass");
+    for (const v of ["HOLLOW", "COULD_NOT_VERIFY"]) expect(nightlyOutcome({ verdict: v, reasons: none }, false)).toBe("fail");
+  });
+  it("warns about a database with no rules yet only when asked, and never hides anything else", () => {
+    expect(nightlyOutcome({ verdict: "COULD_NOT_VERIFY", reasons: none }, true)).toBe("warn");
+    expect(nightlyOutcome({ verdict: "HOLLOW", reasons: none }, true)).toBe("fail");
+    expect(nightlyOutcome({ verdict: "COULD_NOT_VERIFY", reasons: ["The disk is full."] }, true)).toBe("fail");
+    expect(nightlyOutcome({ verdict: "COULD_NOT_VERIFY", reasons: [...none, "The disk is full."] }, true)).toBe("fail");
   });
 });

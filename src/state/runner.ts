@@ -12,6 +12,8 @@ import { Scratch, dropLeftovers, ensureRoles } from "../pg/scratch.ts";
 import { cook, recipeSchema } from "../shop/recipe.ts";
 import type { DrillRow, NewDrill, Store } from "./store.ts";
 
+export const NO_RULES_YET = "No rules have been learned for this database yet.";
+
 type Lane = "drill" | "learn";
 
 export class QueueFullError extends Error {
@@ -133,7 +135,7 @@ export class Runner extends EventEmitter {
     const active = await store.activeRuleSet(d.database_id);
     await store.markRunning(d.id, active?.id ?? null);
     this.emit("change", d.id);
-    if (!active) return store.failRun(d.id, "No rules have been learned for this database yet.");
+    if (!active) return store.failRun(d.id, NO_RULES_YET);
 
     const backup = await store.backup(d.backup_id!);
     await mkdir(config.workDir, { recursive: true });

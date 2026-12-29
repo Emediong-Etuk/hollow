@@ -11,12 +11,25 @@ It finds two different problems:
 
 Other tools already test restores, and some count rows afterwards. Hollow's claim is narrower: its checks are written for your data, and proven by sabotage. An AI-written rule that has never caught deliberate damage cannot fail a backup on its own.
 
-## Try it in 60 seconds
+## Judges, start here
+
+No account, key or setup is needed. Steps 1 to 4 take about a minute.
 
 1. Open the [live site](https://hollow-tndz.onrender.com). It runs on a free server that sleeps when idle, so the first visit can take about a minute.
 2. Press **Swap 40 payments to the wrong orders**. Hollow damages a copy of a sample shop, backs it up with `pg_dump`, and drills that file.
 3. Compare the two answers. The row-count check passes, because no row is missing. Hollow says **HOLLOW** and lists the exact orders.
 4. Press **Leave it healthy** to see a **SAFE** result.
+5. Open the [recorded learning run](https://hollow-tndz.onrender.com/runs/recorded) to see the agents' work: every rule, sabotage, survivor and model call. A live run depends on free models with a small daily limit. When they don't answer, it stops and says why.
+
+| To check | Look at |
+|---|---|
+| Agents and orchestration | [`agents.ts`](src/agents/agents.ts), [`learn.ts`](src/engine/learn.ts) |
+| Limits on what AI-written SQL can do | [`sql-gate.ts`](src/engine/sql-gate.ts) |
+| Who decides the verdict (code, not AI) | [`verdict.ts`](src/engine/verdict.ts) |
+| State, queue and crash recovery | [`runner.ts`](src/state/runner.ts), [`store.ts`](src/state/store.ts) |
+| Model retries, fallback and limits | [`client.ts`](src/llm/client.ts) |
+| Results, including what it missed | [Measured results](#measured-results) |
+| Tests and the evaluation, run on GitHub | [Actions](https://github.com/Emediong-Etuk/hollow/actions/workflows/tests.yml) |
 
 ## How it works
 
@@ -87,7 +100,7 @@ The two scores use different sabotages, so they are not a like-for-like comparis
 
 ### Nightly runs
 
-A [GitHub Actions workflow](.github/workflows/nightly.yml) backs up two databases every night, the sample shop and Hollow's own history, and sends both to the live site. The [first complete run](https://github.com/Emediong-Etuk/hollow/actions/runs/52567254270) was started by hand. The shop was SAFE.
+A [GitHub Actions workflow](.github/workflows/nightly.yml) backs up two databases every night, the sample shop and Hollow's own history, and sends both to the live site. The job fails unless the verdict is SAFE. The one exception is Hollow's own database while it has no rules: that shows a warning. The [first complete run](https://github.com/Emediong-Etuk/hollow/actions/runs/52567254270) was started by hand. The shop was SAFE. GitHub marks that run as failed, because it was made before the exception existed.
 
 **Hollow's own history was COULD NOT VERIFY**, because it has no rules in use yet. A [first learning run](runs/learn-hollow-2026-12-29T16-00-27-355Z.json) caught 15 of 22. That is below the 80% needed, and one proven rule was wrong: it did not know that Hollow keeps at most 50 example rows. The backups it learned from came from real activity on a local copy, minutes apart, because no nightly history existed yet.
 
@@ -121,7 +134,9 @@ Every setting is explained in [.env.example](.env.example). Models are needed on
 
 ## Tests
 
-`npm test` runs against real Postgres. The tests cover every verdict rule, the SQL gate, each kind of sabotage, truncated and foreign files, restore repairs, a process killed mid-drill, two copies of the app, model failures with a fake provider, and the web API. One test makes sure nothing the agents use refers to the evaluation.
+[![Tests](https://github.com/Emediong-Etuk/hollow/actions/workflows/tests.yml/badge.svg)](https://github.com/Emediong-Etuk/hollow/actions/workflows/tests.yml)
+
+`npm test` runs against real Postgres. The tests cover every verdict rule, the SQL gate, each kind of sabotage, truncated and foreign files, restore repairs, a process killed mid-drill, two copies of the app, model failures with a fake provider, and the web API. One test makes sure nothing the agents use refers to the evaluation. GitHub runs them on every push, repeats the evaluation, and fails if any verdict differs from the published one.
 
 ## Limits
 
