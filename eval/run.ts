@@ -15,7 +15,12 @@ if (ruleSet.sha256 !== manifest.rule_set.sha256) throw new Error("rules/shop.jso
 for (const [f, h] of Object.entries(manifest.code)) if ((await sha256File(f)) !== h) throw new Error(`${f} changed after the manifest was written.`);
 
 await ensureRoles();
-const cases = [];
+interface Scored {
+  id: string; title: string; damaged: boolean; in_saboteur_list?: boolean;
+  hollow: { verdict: string; ms: number; reasons: string[]; warnings: string[]; failed_checks: { id: string; kind: string }[] };
+  row_count: { verdict: string; reason: string; ms: number };
+}
+const cases: Scored[] = [];
 for (const c of manifest.cases) {
   if ((await sha256File(c.file)) !== c.sha256) throw new Error(`${c.file} does not match the manifest.`);
   // No Restorer is passed, so an unknown restore error cannot reach a model.
@@ -23,7 +28,7 @@ for (const c of manifest.cases) {
   const step = (n: string) => r.steps.find((s) => s.name === n)?.ms ?? 0;
   const simple = rowCountCheck(r, c.recorded_counts);
   cases.push({
-    id: c.id, title: c.title, damaged: c.damaged, in_saboteur_list: c.in_saboteur_list,
+    id: c.id, title: c.title, damaged: c.damaged, ...(c.in_saboteur_list === undefined ? {} : { in_saboteur_list: c.in_saboteur_list }),
     hollow: { verdict: r.verdict, ms: r.ms, reasons: r.reasons, warnings: r.warnings, failed_checks: r.checks.filter((k) => k.outcome === "fail").map((k) => ({ id: k.id, kind: k.kind })) },
     // Both methods share one restore, so its time counts for both.
     row_count: { verdict: simple.passed === null ? "COULD_NOT_VERIFY" : simple.passed ? "SAFE" : "HOLLOW", reason: simple.reason, ms: step("receive") + step("inspect") + step("restore") + r.count_ms },

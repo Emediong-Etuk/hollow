@@ -1,0 +1,846 @@
+{
+  "set": 1,
+  "built_at": "2026-12-29T16:48:56.874Z",
+  "rule_set": {
+    "version": 3,
+    "sha256": "edbe87ca9347e471eb93b5993e45521e874f68cdcbc1590e3a87f876cebecb1e"
+  },
+  "code": {
+    "eval/cases.ts": "cd6f2bc4c74730ab09b5b161b86f524aedbccb0a7e4e0a630687a92cb876fd52",
+    "eval/build.ts": "4a783955e410937f9870c631646e3648b7ed4f10b15102d26c4a17f27fd8d8bc",
+    "eval/run.ts": "98501bbcef4bce5b73146516e1cbd775de7ba3aff2506aa85ca77a49c286c93b",
+    "rules/shop.json": "2c94f27d61fe089fd99c14c8a3f5f1facf34644f7e84c42f1491a3f412f21c06"
+  },
+  "cases": [
+    {
+      "id": "case-01",
+      "file": "eval/backups/case-01.dump",
+      "sha256": "0b91276aa0e2e9ebbfaabed179c8f5ab25d27eaf7e9cf363ecd784cd5513c9f5",
+      "seed": 9001,
+      "backup_time": "2026-12-05T02:30:00.000Z",
+      "title": "25 payments attached to the wrong orders",
+      "damaged": true,
+      "in_saboteur_list": true,
+      "recorded_counts": {
+        "customers": 286,
+        "products": 57,
+        "orders": 1337,
+        "order_items": 3299,
+        "payments": 1405,
+        "refunds": 106,
+        "stock_movements": 3243
+      },
+      "previous_counts": {
+        "customers": 284,
+        "products": 57,
+        "orders": 1331,
+        "order_items": 3286,
+        "payments": 1397,
+        "refunds": 106,
+        "stock_movements": 3223
+      }
+    },
+    {
+      "id": "case-02",
+      "file": "eval/backups/case-02.dump",
+      "sha256": "7e8673ac7776dfeb0915f8c255ef64c7e93038fa488e38e369a404c85be8e439",
+      "seed": 9018,
+      "backup_time": "2026-12-12T02:30:00.000Z",
+      "title": "30 order lines attached to the wrong orders",
+      "damaged": true,
+      "in_saboteur_list": true,
+      "recorded_counts": {
+        "customers": 287,
+        "products": 61,
+        "orders": 1496,
+        "order_items": 3649,
+        "payments": 1616,
+        "refunds": 130,
+        "stock_movements": 3605
+      },
+      "previous_counts": {
+        "customers": 286,
+        "products": 61,
+        "orders": 1496,
+        "order_items": 3649,
+        "payments": 1616,
+        "refunds": 130,
+        "stock_movements": 3586
+      }
+    },
+    {
+      "id": "case-03",
+      "file": "eval/backups/case-03.dump",
+      "sha256": "24e3a3c0776bb539ce36e2fc132e4ea9ce46265b90c0c0afd9431477bf0a81ac",
+      "seed": 9035,
+      "backup_time": "2026-12-19T02:30:00.000Z",
+      "title": "30 orders attached to the wrong customers",
+      "damaged": true,
+      "in_saboteur_list": true,
+      "recorded_counts": {
+        "customers": 288,
+        "products": 54,
+        "orders": 1638,
+        "order_items": 3978,
+        "payments": 1709,
+        "refunds": 121,
+        "stock_movements": 3919
+      },
+      "previous_counts": {
+        "customers": 287,
+        "products": 54,
+        "orders": 1627,
+        "order_items": 3950,
+        "payments": 1696,
+        "refunds": 121,
+        "stock_movements": 3895
+      }
+    },
+    {
+      "id": "case-04",
+      "file": "eval/backups/case-04.dump",
+      "sha256": "6720aed99573cb4324778b607082ac06626f788b2f2b3a142fe257722f2a7b10",
+      "seed": 9052,
+      "backup_time": "2026-12-26T02:30:00.000Z",
+      "title": "20 order totals stored 100 times too large",
+      "damaged": true,
+      "in_saboteur_list": true,
+      "recorded_counts": {
+        "customers": 309,
+        "products": 61,
+        "orders": 1595,
+        "order_items": 3889,
+        "payments": 1681,
+        "refunds": 109,
+        "stock_movements": 3838
+      },
+      "previous_counts": {
+        "customers": 307,
+        "products": 61,
+        "orders": 1589,
+        "order_items": 3874,
+        "payments": 1674,
+        "refunds": 109,
+        "stock_movements": 3808
+      }
+    },
+    {
+      "id": "case-05",
+      "file": "eval/backups/case-05.dump",
+      "sha256": "1fd4dad091a91fed723dbd2382ed97e26f9f05f3f5bfd56f417cd174f0115851",
+      "seed": 9069,
+      "backup_time": "2026-12-09T02:30:00.000Z",
+      "title": "30 payments deleted",
+      "damaged": true,
+      "in_saboteur_list": true,
+      "recorded_counts": {
+        "customers": 291,
+        "products": 57,
+        "orders": 1462,
+        "order_items": 3565,
+        "payments": 1541,
+        "refunds": 119,
+        "stock_movements": 3473
+      },
+      "previous_counts": {
+        "customers": 289,
+        "products": 57,
+        "orders": 1451,
+        "order_items": 3537,
+        "payments": 1557,
+        "refunds": 119,
+        "stock_movements": 3459
+      }
+    },
+    {
+      "id": "case-06",
+      "file": "eval/backups/case-06.dump",
+      "sha256": "099b7316b8e114eb7f7b0a012b1536efcf976b26697d6166c5756f612c984749",
+      "seed": 9086,
+      "backup_time": "2026-12-16T02:30:00.000Z",
+      "title": "40 shipping times moved back three days",
+      "damaged": true,
+      "in_saboteur_list": true,
+      "recorded_counts": {
+        "customers": 292,
+        "products": 59,
+        "orders": 1556,
+        "order_items": 3846,
+        "payments": 1650,
+        "refunds": 119,
+        "stock_movements": 3742
+      },
+      "previous_counts": {
+        "customers": 291,
+        "products": 59,
+        "orders": 1547,
+        "order_items": 3823,
+        "payments": 1639,
+        "refunds": 119,
+        "stock_movements": 3723
+      }
+    },
+    {
+      "id": "case-07",
+      "file": "eval/backups/case-07.dump",
+      "sha256": "9b19595eb821a8876973e730c17b986172918270a85be702cbb3cda7f09c454a",
+      "seed": 9103,
+      "backup_time": "2026-12-23T02:30:00.000Z",
+      "title": "20 payments recorded twice",
+      "damaged": true,
+      "in_saboteur_list": true,
+      "recorded_counts": {
+        "customers": 306,
+        "products": 62,
+        "orders": 1490,
+        "order_items": 3665,
+        "payments": 1578,
+        "refunds": 95,
+        "stock_movements": 3643
+      },
+      "previous_counts": {
+        "customers": 304,
+        "products": 62,
+        "orders": 1490,
+        "order_items": 3665,
+        "payments": 1558,
+        "refunds": 95,
+        "stock_movements": 3616
+      }
+    },
+    {
+      "id": "case-08",
+      "file": "eval/backups/case-08.dump",
+      "sha256": "85690259d995b3a6f603a20e9746299f7479bc2031f336ee3de61edc67e3a9aa",
+      "seed": 9120,
+      "backup_time": "2026-12-06T02:30:00.000Z",
+      "title": "25 delivered orders set back to paid",
+      "damaged": true,
+      "in_saboteur_list": true,
+      "recorded_counts": {
+        "customers": 278,
+        "products": 54,
+        "orders": 1416,
+        "order_items": 3446,
+        "payments": 1468,
+        "refunds": 85,
+        "stock_movements": 3328
+      },
+      "previous_counts": {
+        "customers": 276,
+        "products": 54,
+        "orders": 1403,
+        "order_items": 3418,
+        "payments": 1453,
+        "refunds": 83,
+        "stock_movements": 3301
+      }
+    },
+    {
+      "id": "case-09",
+      "file": "eval/backups/case-09.dump",
+      "sha256": "7168648cc3f10299f4b0737b24c43505276e231efc465c81c9420f8c77bc52a4",
+      "seed": 9137,
+      "backup_time": "2026-12-13T02:30:00.000Z",
+      "title": "The shipping date of 25 orders blanked out",
+      "damaged": true,
+      "in_saboteur_list": true,
+      "recorded_counts": {
+        "customers": 292,
+        "products": 57,
+        "orders": 1430,
+        "order_items": 3492,
+        "payments": 1540,
+        "refunds": 99,
+        "stock_movements": 3474
+      },
+      "previous_counts": {
+        "customers": 290,
+        "products": 57,
+        "orders": 1422,
+        "order_items": 3478,
+        "payments": 1532,
+        "refunds": 99,
+        "stock_movements": 3449
+      }
+    },
+    {
+      "id": "case-10",
+      "file": "eval/backups/case-10.dump",
+      "sha256": "0ecd2ea007fc78f3c3074ef348ec80eacbcbea1b0dfe6245a8aa700519dd53ab",
+      "seed": 9154,
+      "backup_time": "2026-12-20T02:30:00.000Z",
+      "title": "The newest day of orders missing",
+      "damaged": true,
+      "in_saboteur_list": true,
+      "recorded_counts": {
+        "customers": 308,
+        "products": 59,
+        "orders": 1508,
+        "order_items": 3684,
+        "payments": 1596,
+        "refunds": 125,
+        "stock_movements": 3626
+      },
+      "previous_counts": {
+        "customers": 307,
+        "products": 59,
+        "orders": 1508,
+        "order_items": 3684,
+        "payments": 1596,
+        "refunds": 125,
+        "stock_movements": 3606
+      }
+    },
+    {
+      "id": "case-11",
+      "file": "eval/backups/case-11.dump",
+      "sha256": "5c140de744c8cf9324325b2244de22731c6b5dc1840ffe05d1d02bfa7a4ac570",
+      "seed": 9171,
+      "backup_time": "2026-12-27T02:30:00.000Z",
+      "title": "The data of order_items left out of the backup",
+      "damaged": true,
+      "in_saboteur_list": false,
+      "recorded_counts": {
+        "customers": 307,
+        "products": 56,
+        "orders": 1670,
+        "order_items": 4159,
+        "payments": 1761,
+        "refunds": 112,
+        "stock_movements": 4059
+      },
+      "previous_counts": {
+        "customers": 305,
+        "products": 56,
+        "orders": 1663,
+        "order_items": 4141,
+        "payments": 1754,
+        "refunds": 112,
+        "stock_movements": 4033
+      }
+    },
+    {
+      "id": "case-12",
+      "file": "eval/backups/case-12.dump",
+      "sha256": "c15ea02927c69bad8ada28247d38eae7e592b22a167d20dc3b4fb386f59c19da",
+      "seed": 9188,
+      "backup_time": "2026-12-10T02:30:00.000Z",
+      "title": "The file cut off at 70%",
+      "damaged": true,
+      "in_saboteur_list": false,
+      "recorded_counts": {
+        "customers": 281,
+        "products": 57,
+        "orders": 1487,
+        "order_items": 3601,
+        "payments": 1540,
+        "refunds": 114,
+        "stock_movements": 3457
+      },
+      "previous_counts": {
+        "customers": 280,
+        "products": 57,
+        "orders": 1481,
+        "order_items": 3587,
+        "payments": 1533,
+        "refunds": 114,
+        "stock_movements": 3445
+      }
+    },
+    {
+      "id": "case-13",
+      "file": "eval/backups/case-13.dump",
+      "sha256": "9896430d21e86e58c9497627edd2360a3fa84e08fd17a4b5e1618817531b079f",
+      "seed": 9205,
+      "backup_time": "2026-12-17T02:30:00.000Z",
+      "title": "A four-day-old file sent as tonight's backup",
+      "damaged": true,
+      "in_saboteur_list": false,
+      "recorded_counts": {
+        "customers": 295,
+        "products": 60,
+        "orders": 1453,
+        "order_items": 3547,
+        "payments": 1526,
+        "refunds": 114,
+        "stock_movements": 3522
+      },
+      "previous_counts": {
+        "customers": 293,
+        "products": 60,
+        "orders": 1440,
+        "order_items": 3515,
+        "payments": 1514,
+        "refunds": 114,
+        "stock_movements": 3498
+      }
+    },
+    {
+      "id": "case-14",
+      "file": "eval/backups/case-14.dump",
+      "sha256": "fece504766d7083a08f15410d74b280cc3f3239a9f89b5c8737cee6df39b352f",
+      "seed": 9222,
+      "backup_time": "2026-12-24T02:30:00.000Z",
+      "title": "The link from payments to orders no longer enforced",
+      "damaged": true,
+      "in_saboteur_list": false,
+      "recorded_counts": {
+        "customers": 305,
+        "products": 58,
+        "orders": 1617,
+        "order_items": 3969,
+        "payments": 1707,
+        "refunds": 137,
+        "stock_movements": 3895
+      },
+      "previous_counts": {
+        "customers": 304,
+        "products": 58,
+        "orders": 1606,
+        "order_items": 3941,
+        "payments": 1696,
+        "refunds": 134,
+        "stock_movements": 3865
+      }
+    },
+    {
+      "id": "case-15",
+      "file": "eval/backups/case-15.dump",
+      "sha256": "bd45abaf7ce7983cb3fa6aaf4e08fa0d6546bf84b03469ce061d1d7ddf051268",
+      "seed": 9239,
+      "backup_time": "2026-12-07T02:30:00.000Z",
+      "title": "The order ID counter behind its table",
+      "damaged": true,
+      "in_saboteur_list": false,
+      "recorded_counts": {
+        "customers": 292,
+        "products": 58,
+        "orders": 1443,
+        "order_items": 3627,
+        "payments": 1559,
+        "refunds": 86,
+        "stock_movements": 3561
+      },
+      "previous_counts": {
+        "customers": 290,
+        "products": 58,
+        "orders": 1429,
+        "order_items": 3588,
+        "payments": 1542,
+        "refunds": 86,
+        "stock_movements": 3535
+      }
+    },
+    {
+      "id": "case-16",
+      "file": "eval/backups/case-16.dump",
+      "sha256": "b1473110b24678a1c5be2290165fb5a52bc4d3cdec2822b2c6536514ae6bb232",
+      "seed": 9256,
+      "backup_time": "2026-12-14T02:30:00.000Z",
+      "title": "30 payments recorded in the wrong currency",
+      "damaged": true,
+      "in_saboteur_list": false,
+      "recorded_counts": {
+        "customers": 282,
+        "products": 62,
+        "orders": 1490,
+        "order_items": 3676,
+        "payments": 1578,
+        "refunds": 129,
+        "stock_movements": 3569
+      },
+      "previous_counts": {
+        "customers": 281,
+        "products": 62,
+        "orders": 1476,
+        "order_items": 3641,
+        "payments": 1564,
+        "refunds": 128,
+        "stock_movements": 3541
+      }
+    },
+    {
+      "id": "case-17",
+      "file": "eval/backups/case-17.dump",
+      "sha256": "c12bda319ca18973c2167d7288a6c85acb7d72f1d037ad6e0b9dd5e54f0b30ff",
+      "seed": 9273,
+      "backup_time": "2026-12-21T02:30:00.000Z",
+      "title": "The last 40% of stock movements never loaded",
+      "damaged": true,
+      "in_saboteur_list": false,
+      "recorded_counts": {
+        "customers": 302,
+        "products": 58,
+        "orders": 1565,
+        "order_items": 3834,
+        "payments": 1634,
+        "refunds": 109,
+        "stock_movements": 2236
+      },
+      "previous_counts": {
+        "customers": 301,
+        "products": 58,
+        "orders": 1555,
+        "order_items": 3810,
+        "payments": 1625,
+        "refunds": 107,
+        "stock_movements": 3706
+      }
+    },
+    {
+      "id": "case-18",
+      "file": "eval/backups/case-18.dump",
+      "sha256": "e68bc0ad35a31e72400886d2346cf697a3eb9379a82e5f1dbe3b2c5e613a4c92",
+      "seed": 9290,
+      "backup_time": "2026-12-28T02:30:00.000Z",
+      "title": "Cents lost from 60 order lines by rounding",
+      "damaged": true,
+      "in_saboteur_list": false,
+      "recorded_counts": {
+        "customers": 309,
+        "products": 62,
+        "orders": 1629,
+        "order_items": 3961,
+        "payments": 1712,
+        "refunds": 108,
+        "stock_movements": 3903
+      },
+      "previous_counts": {
+        "customers": 307,
+        "products": 62,
+        "orders": 1619,
+        "order_items": 3941,
+        "payments": 1701,
+        "refunds": 108,
+        "stock_movements": 3880
+      }
+    },
+    {
+      "id": "case-19",
+      "file": "eval/backups/case-19.dump",
+      "sha256": "8018b734cb9220d8398de473d3287669f13c35d0e1ccad0226108380765c14bb",
+      "seed": 9307,
+      "backup_time": "2026-12-11T02:30:00.000Z",
+      "title": "50 customer names garbled by a wrong text encoding",
+      "damaged": true,
+      "in_saboteur_list": false,
+      "recorded_counts": {
+        "customers": 280,
+        "products": 56,
+        "orders": 1453,
+        "order_items": 3550,
+        "payments": 1538,
+        "refunds": 94,
+        "stock_movements": 3489
+      },
+      "previous_counts": {
+        "customers": 278,
+        "products": 56,
+        "orders": 1448,
+        "order_items": 3538,
+        "payments": 1531,
+        "refunds": 93,
+        "stock_movements": 3485
+      }
+    },
+    {
+      "id": "case-20",
+      "file": "eval/backups/case-20.dump",
+      "sha256": "d3a8c992d610a6369f84d94ce0eb6dbfb0f654282821adaf15a9f63cd6adab64",
+      "seed": 9324,
+      "backup_time": "2026-12-18T02:30:00.000Z",
+      "title": "64 bytes overwritten in the middle of the file",
+      "damaged": true,
+      "in_saboteur_list": false,
+      "recorded_counts": {
+        "customers": 291,
+        "products": 55,
+        "orders": 1534,
+        "order_items": 3706,
+        "payments": 1615,
+        "refunds": 108,
+        "stock_movements": 3611
+      },
+      "previous_counts": {
+        "customers": 290,
+        "products": 55,
+        "orders": 1524,
+        "order_items": 3685,
+        "payments": 1605,
+        "refunds": 108,
+        "stock_movements": 3583
+      }
+    },
+    {
+      "id": "case-21",
+      "file": "eval/backups/case-21.dump",
+      "sha256": "28e7d5ad1728b2f603c5d8507e6ca29bbab5d76e70135998b555cc29118b9e0d",
+      "seed": 9341,
+      "backup_time": "2026-12-25T02:30:00.000Z",
+      "title": "An ordinary shop",
+      "damaged": false,
+      "recorded_counts": {
+        "customers": 307,
+        "products": 59,
+        "orders": 1605,
+        "order_items": 3935,
+        "payments": 1683,
+        "refunds": 112,
+        "stock_movements": 3900
+      },
+      "previous_counts": {
+        "customers": 305,
+        "products": 59,
+        "orders": 1594,
+        "order_items": 3916,
+        "payments": 1673,
+        "refunds": 111,
+        "stock_movements": 3878
+      }
+    },
+    {
+      "id": "case-22",
+      "file": "eval/backups/case-22.dump",
+      "sha256": "772397f971ed2b4ae172bb3ba2287abd3234beb8e397b26fc918d675faf6ff65",
+      "seed": 9358,
+      "backup_time": "2026-12-08T02:30:00.000Z",
+      "title": "Twice as many refunds",
+      "damaged": false,
+      "recorded_counts": {
+        "customers": 285,
+        "products": 55,
+        "orders": 1471,
+        "order_items": 3670,
+        "payments": 1583,
+        "refunds": 207,
+        "stock_movements": 3640
+      },
+      "previous_counts": {
+        "customers": 283,
+        "products": 55,
+        "orders": 1465,
+        "order_items": 3655,
+        "payments": 1577,
+        "refunds": 205,
+        "stock_movements": 3619
+      }
+    },
+    {
+      "id": "case-23",
+      "file": "eval/backups/case-23.dump",
+      "sha256": "6fad62c93073236012c09d5dcb596f42e479dc100044f272a1fdcd1347d13915",
+      "seed": 9375,
+      "backup_time": "2026-12-15T02:30:00.000Z",
+      "title": "Twice as many cancelled orders",
+      "damaged": false,
+      "recorded_counts": {
+        "customers": 299,
+        "products": 61,
+        "orders": 1511,
+        "order_items": 3770,
+        "payments": 1494,
+        "refunds": 140,
+        "stock_movements": 3425
+      },
+      "previous_counts": {
+        "customers": 298,
+        "products": 61,
+        "orders": 1501,
+        "order_items": 3744,
+        "payments": 1483,
+        "refunds": 139,
+        "stock_movements": 3405
+      }
+    },
+    {
+      "id": "case-24",
+      "file": "eval/backups/case-24.dump",
+      "sha256": "eac1ea6ba5e523667eeb611ea29fa608ae89bd45fdfae9426cee167fe0173c19",
+      "seed": 9392,
+      "backup_time": "2026-12-22T02:30:00.000Z",
+      "title": "Many free orders",
+      "damaged": false,
+      "recorded_counts": {
+        "customers": 299,
+        "products": 61,
+        "orders": 1597,
+        "order_items": 3874,
+        "payments": 1574,
+        "refunds": 111,
+        "stock_movements": 3805
+      },
+      "previous_counts": {
+        "customers": 298,
+        "products": 61,
+        "orders": 1589,
+        "order_items": 3855,
+        "payments": 1565,
+        "refunds": 111,
+        "stock_movements": 3775
+      }
+    },
+    {
+      "id": "case-25",
+      "file": "eval/backups/case-25.dump",
+      "sha256": "66f164bce925d355b8a54f9776f44a3f7fe1cc16b9992c1afa5fd10756b0eb67",
+      "seed": 9409,
+      "backup_time": "2026-12-05T02:30:00.000Z",
+      "title": "Many days with no sales",
+      "damaged": false,
+      "recorded_counts": {
+        "customers": 272,
+        "products": 58,
+        "orders": 1149,
+        "order_items": 2816,
+        "payments": 1213,
+        "refunds": 95,
+        "stock_movements": 2819
+      },
+      "previous_counts": {
+        "customers": 270,
+        "products": 58,
+        "orders": 1136,
+        "order_items": 2786,
+        "payments": 1199,
+        "refunds": 94,
+        "stock_movements": 2814
+      }
+    },
+    {
+      "id": "case-26",
+      "file": "eval/backups/case-26.dump",
+      "sha256": "685422e43ffcca70d3ee27a7775f6d6e474d4a8677e70aece768437c78a9052a",
+      "seed": 9426,
+      "backup_time": "2026-12-12T02:30:00.000Z",
+      "title": "Many orders paid in two parts",
+      "damaged": false,
+      "recorded_counts": {
+        "customers": 284,
+        "products": 57,
+        "orders": 1413,
+        "order_items": 3471,
+        "payments": 1721,
+        "refunds": 94,
+        "stock_movements": 3424
+      },
+      "previous_counts": {
+        "customers": 283,
+        "products": 57,
+        "orders": 1407,
+        "order_items": 3454,
+        "payments": 1711,
+        "refunds": 94,
+        "stock_movements": 3407
+      }
+    },
+    {
+      "id": "case-27",
+      "file": "eval/backups/case-27.dump",
+      "sha256": "352cb57b22da8ee0dc7b0ab0494796f9dbedbd552bee30114fa9c6db109b85b1",
+      "seed": 9443,
+      "backup_time": "2026-12-19T02:30:00.000Z",
+      "title": "Many failed payment attempts",
+      "damaged": false,
+      "recorded_counts": {
+        "customers": 295,
+        "products": 57,
+        "orders": 1632,
+        "order_items": 4063,
+        "payments": 1864,
+        "refunds": 121,
+        "stock_movements": 4015
+      },
+      "previous_counts": {
+        "customers": 293,
+        "products": 57,
+        "orders": 1626,
+        "order_items": 4051,
+        "payments": 1859,
+        "refunds": 120,
+        "stock_movements": 3988
+      }
+    },
+    {
+      "id": "case-28",
+      "file": "eval/backups/case-28.dump",
+      "sha256": "da8e6958e0b7a4e114c0566716a7d4291e1c9ccef77c52bbe8ff4c6d71cf5827",
+      "seed": 9460,
+      "backup_time": "2026-12-26T02:30:00.000Z",
+      "title": "Half the usual orders",
+      "damaged": false,
+      "recorded_counts": {
+        "customers": 307,
+        "products": 59,
+        "orders": 948,
+        "order_items": 2296,
+        "payments": 1011,
+        "refunds": 69,
+        "stock_movements": 2370
+      },
+      "previous_counts": {
+        "customers": 305,
+        "products": 59,
+        "orders": 943,
+        "order_items": 2289,
+        "payments": 1006,
+        "refunds": 69,
+        "stock_movements": 2357
+      }
+    },
+    {
+      "id": "case-29",
+      "file": "eval/backups/case-29.dump",
+      "sha256": "4325093a20ee23e4aa1f2b93c9967d5fc90a0254263ad3e07821ce5c38ca66ff",
+      "seed": 9477,
+      "backup_time": "2026-12-09T02:30:00.000Z",
+      "title": "Busier than usual",
+      "damaged": false,
+      "recorded_counts": {
+        "customers": 281,
+        "products": 55,
+        "orders": 2113,
+        "order_items": 5122,
+        "payments": 2219,
+        "refunds": 180,
+        "stock_movements": 4890
+      },
+      "previous_counts": {
+        "customers": 280,
+        "products": 54,
+        "orders": 2103,
+        "order_items": 5095,
+        "payments": 2208,
+        "refunds": 178,
+        "stock_movements": 4862
+      }
+    },
+    {
+      "id": "case-30",
+      "file": "eval/backups/case-30.dump",
+      "sha256": "9071d38803a3f77939cd86e3e7053d2b4fcd64960a7b0208d86cba22cac0f367",
+      "seed": 9494,
+      "backup_time": "2026-12-16T02:30:00.000Z",
+      "title": "A little more of everything unusual",
+      "damaged": false,
+      "recorded_counts": {
+        "customers": 303,
+        "products": 59,
+        "orders": 1421,
+        "order_items": 3502,
+        "payments": 1533,
+        "refunds": 149,
+        "stock_movements": 3405
+      },
+      "previous_counts": {
+        "customers": 301,
+        "products": 59,
+        "orders": 1407,
+        "order_items": 3467,
+        "payments": 1519,
+        "refunds": 147,
+        "stock_movements": 3372
+      }
+    }
+  ]
+}
