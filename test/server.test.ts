@@ -47,7 +47,7 @@ it("answers 404 and 400 for runs that do not exist", async () => {
   expect((await app.inject("/api/drills/0a1b2c3d-0000-4000-8000-000000000000")).statusCode).toBe(404);
   expect((await app.inject("/api/drills/1")).statusCode).toBe(400);
 });
-it("reports its health", async () => expect((await app.inject("/healthz")).json()).toMatchObject({ ok: true, scratch: true }));
+it("reports its health", async () => expect((await app.inject("/healthz")).json()).toMatchObject({ ok: true, scratch: true, scratch_databases: expect.any(Number) }));
 
 it("serves live learning only within the daily limit, and one run at a time", async () => {
   let started = 0;

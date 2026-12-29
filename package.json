@@ -18,6 +18,7 @@
     "learn": "node --disable-warning=ExperimentalWarning src/cli/learn.ts",
     "drill": "node --disable-warning=ExperimentalWarning src/cli/drill.ts",
     "eval": "node --disable-warning=ExperimentalWarning eval/run.ts",
+    "live-check": "node --disable-warning=ExperimentalWarning src/cli/live-check.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p web",
     "test": "vitest run"
   },

@@ -58,9 +58,11 @@ export function buildApp(o: AppOptions): FastifyInstance {
   });
 
   app.get("/healthz", async (_req, reply) => {
-    const scratch = await withClient("postgres", "postgres", (c) => c.query("SELECT 1")).then(() => true, () => false);
+    // The count shows whether drills clean up after themselves. It is 0 when nothing is running.
+    const open = await withClient("postgres", "postgres", (c) => c.query<{ n: number }>("SELECT count(*)::int AS n FROM pg_database WHERE starts_with(datname, $1)", [`${config.scratchPrefix}_`])).then((r) => r.rows[0]!.n, () => null);
+    const scratch = open !== null;
     // Only a broken scratch server is worth a restart. A state database outage would not be fixed by one.
-    return reply.code(scratch ? 200 : 503).send({ ok: scratch, scratch, status: o.status() });
+    return reply.code(scratch ? 200 : 503).send({ ok: scratch, scratch, scratch_databases: open, status: o.status() });
   });
 
   app.post("/api/nightly", {
