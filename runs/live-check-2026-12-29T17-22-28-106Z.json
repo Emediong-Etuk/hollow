@@ -1,0 +1,85 @@
+{
+  "url": "https://hollow-tndz.onrender.com",
+  "checked_at": "2026-12-29T17:22:28.106Z",
+  "runs": [
+    {
+      "id": "8838096a-d7d9-4f8a-800b-2cd5f31d05b6",
+      "damage": "swap_payments",
+      "expected": "HOLLOW",
+      "verdict": "HOLLOW",
+      "right": true,
+      "row_count_check_passed": true,
+      "seconds": 15.209,
+      "reasons": [
+        "captured payment amounts per order must not exceed the order total: 17 rows break this rule",
+        "order must be placed before its payments are created: 38 rows break this rule",
+        "every payment amount must not exceed the order total: 15 rows break this rule",
+        "payment currency must match customer country: 31 rows break this rule",
+        "delivery must not precede first captured payment: 1 row breaks this rule"
+      ],
+      "model_calls": 0,
+      "started_at": "2026-12-29T17:22:30.855Z"
+    },
+    {
+      "id": "db7ecc00-1dac-4fbc-8f48-a316e1ae0b15",
+      "damage": "shrink_totals",
+      "expected": "HOLLOW",
+      "verdict": "HOLLOW",
+      "right": true,
+      "row_count_check_passed": true,
+      "seconds": 7.651,
+      "reasons": [
+        "order total equals subtotal minus discount plus shipping: 30 rows break this rule",
+        "captured payment amounts per order must not exceed the order total: 30 rows break this rule",
+        "every payment amount must not exceed the order total: 29 rows break this rule"
+      ],
+      "model_calls": 0,
+      "started_at": "2026-12-29T17:22:46.317Z"
+    },
+    {
+      "id": "20d17346-d147-476a-9755-d5ca8fa2a114",
+      "damage": "missing_data",
+      "expected": "HOLLOW",
+      "verdict": "HOLLOW",
+      "right": true,
+      "row_count_check_passed": false,
+      "seconds": 6.7,
+      "reasons": [
+        "The archive lists every expected table and its data: the data for table stock_movements was left out of the backup",
+        "Every expected table exists and holds data: table stock_movements is empty",
+        "Row counts have not dropped sharply since the last healthy backup: stock_movements went from 3788 rows to 0"
+      ],
+      "model_calls": 0,
+      "started_at": "2026-12-29T17:22:54.140Z"
+    },
+    {
+      "id": "a1d86471-51a5-406e-906b-4021c1d27af3",
+      "damage": "cut_short",
+      "expected": "HOLLOW",
+      "verdict": "HOLLOW",
+      "right": true,
+      "row_count_check_passed": false,
+      "seconds": 4.967,
+      "reasons": [
+        "The backup file is damaged or cut short: could not read from input file: end of file"
+      ],
+      "model_calls": 0,
+      "started_at": "2026-12-29T17:23:01.186Z"
+    },
+    {
+      "id": "438a97a9-451b-485b-a486-60a2da89a45b",
+      "damage": "healthy",
+      "expected": "SAFE",
+      "verdict": "SAFE",
+      "right": true,
+      "row_count_check_passed": true,
+      "seconds": 6.507,
+      "reasons": [
+        "The backup restored and all 37 checks passed. These checks caught 20 of 24 test sabotages."
+      ],
+      "model_calls": 0,
+      "started_at": "2026-12-29T17:23:06.240Z"
+    }
+  ],
+  "scratch_databases_left": 0
+}

@@ -69,7 +69,7 @@ function Break({ o, onDone }: { o: Overview | null; onDone: () => void }) {
   return (
     <section className="band break" id="break">
       <h2>Break this backup</h2>
-      <p className="lead">Pick some damage. Hollow really damages a copy of the sample shop, backs it up with pg_dump, and drills that file with its usual checks. No AI is called, and it takes about ten seconds.</p>
+      <p className="lead">Pick some damage. Hollow really damages a copy of the sample shop, backs it up with pg_dump, and drills that file with its usual checks. No AI is called. It usually takes 5 to 15 seconds.</p>
       <div className="choices">
         {o ? choices.map((c) => (
           <button key={c.id ?? "healthy"} className={c.id ? "" : "healthy"} aria-pressed={picked === c.id} disabled={busy} onClick={() => void start(c.id)}>{c.label}</button>
