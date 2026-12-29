@@ -14,7 +14,8 @@ const data = (label: string, v: unknown) =>
   `<data name="${label}">\n${(typeof v === "string" ? v : JSON.stringify(v)).replaceAll("<", "\\u003c")}\n</data>`;
 
 export const ruleSchema: z.ZodType<Rule> = z.object({
-  id: z.string().regex(/^[a-z][a-z0-9_]{2,59}$/),
+  // The ID is only a label, so tidy it here and do not spend another model call on its spelling.
+  id: z.string().min(1).transform((s) => `r_${s}`.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^r_(?=[a-z])/, "").slice(0, 60)),
   title: z.string().min(3).max(140),
   plain_english: z.string().min(3).max(400),
   tables: z.array(z.string().max(63)).min(1).max(8),
@@ -22,8 +23,8 @@ export const ruleSchema: z.ZodType<Rule> = z.object({
   severity: z.enum(["low", "medium", "high"]),
   reasoning: z.string().max(600),
 });
-const inspectorAnswer = z.object({ rules: z.array(ruleSchema).min(1).max(14) });
-const saboteurAnswer = z.object({ sabotages: z.array(sabotageSchema).min(1).max(16) });
+const inspectorAnswer = z.object({ rules: z.array(ruleSchema).min(1).transform((r) => r.slice(0, 14)) });
+const saboteurAnswer = z.object({ sabotages: z.array(sabotageSchema).min(1).transform((s) => s.slice(0, 16)) });
 
 const messages = (system: string, user: string): Message[] => [{ role: "system", content: system }, { role: "user", content: user }];
 

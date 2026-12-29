@@ -10,6 +10,9 @@ import { loadRuleSet } from "../engine/ruleset.ts";
 import { targetsFromEnv } from "../llm/client.ts";
 import { Scratch, ensureRoles, withClient } from "../pg/scratch.ts";
 import { sha256File } from "../pg/tools.ts";
+import { readProfile } from "../engine/profile.ts";
+import { applySabotage } from "../engine/sabotage.ts";
+import { makeShopDump } from "../shop/load.ts";
 import { DEMO_DAMAGE, cook, type DemoDamage, type Recipe } from "../shop/recipe.ts";
 import { Runner } from "../state/runner.ts";
 import { Store, type Trigger } from "../state/store.ts";
@@ -63,6 +66,16 @@ await dump(1);
 for (const day of ["2026-12-24", "2026-12-25", "2026-12-26", "2026-12-26"]) { await upload(r, "shop", "nightly", day); await r.idle(); }
 await upload(r, "shop", "manual", "2026-12-27", (b) => b.subarray(0, b.length / 2));
 await upload(r, "hollow", "nightly", "2026-12-27");
+// Damage that breaks more rows than Hollow keeps as a sample, so that a full count and a short list are seen as normal.
+{
+  const file = `${dir}/self-upload.dump`;
+  const backupTime = new Date("2026-12-28T02:30:00Z");
+  const meta = await makeShopDump(new Scratch(), { seed: 42, asOf: backupTime, file, mutate: async (db) => {
+    const profile = await withClient(db, "hollow_restore", readProfile);
+    await applySabotage(db, { operator: "scale_amounts", table: "orders", column: "total_cents", factor: 0.5, count: 200, why: "", id: "many", seed: 7 }, profile);
+  } });
+  await r.submit({ kind: "drill", databaseId: "shop", triggeredBy: "manual", idempotencyKey: "manual-many-rows", backup: { databaseId: "shop", source: "manual", backupTime, content: await readFile(file), rowCounts: meta.row_counts } });
+}
 await r.idle();
 await r.stop();
 r = await open(4);

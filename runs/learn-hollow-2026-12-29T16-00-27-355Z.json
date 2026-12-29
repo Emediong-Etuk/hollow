@@ -1,0 +1,1660 @@
+{
+  "started_at": "2026-12-29T16:00:27.355Z",
+  "ms": 347997,
+  "stopped_because": "Reached the limit of 3 rounds",
+  "rule_set": {
+    "database": "hollow",
+    "version": 1,
+    "created_at": "2026-12-29T16:06:15.352Z",
+    "mutation": {
+      "caught": 15,
+      "valid": 22,
+      "caught_by_rules": 12
+    },
+    "expectations": {
+      "tables": [
+        "backups",
+        "databases",
+        "drill_steps",
+        "drills",
+        "model_calls",
+        "rule_results",
+        "rule_sets",
+        "rules",
+        "sabotages"
+      ],
+      "non_empty_tables": [
+        "backups",
+        "databases",
+        "drill_steps",
+        "drills",
+        "rule_results",
+        "rule_sets",
+        "rules"
+      ],
+      "row_counts": {
+        "backups": 15,
+        "databases": 2,
+        "drill_steps": 82,
+        "drills": 16,
+        "model_calls": 4,
+        "rule_results": 335,
+        "rule_sets": 1,
+        "rules": 31,
+        "sabotages": 0
+      },
+      "constraints": [
+        "backups.backups_database_id_fkey: FOREIGN KEY (database_id) REFERENCES databases(id)",
+        "backups.backups_pkey: PRIMARY KEY (id)",
+        "databases.databases_pkey: PRIMARY KEY (id)",
+        "drill_steps.drill_steps_drill_id_fkey: FOREIGN KEY (drill_id) REFERENCES drills(id)",
+        "drill_steps.drill_steps_pkey: PRIMARY KEY (id)",
+        "drills.drills_backup_id_fkey: FOREIGN KEY (backup_id) REFERENCES backups(id)",
+        "drills.drills_database_id_fkey: FOREIGN KEY (database_id) REFERENCES databases(id)",
+        "drills.drills_idempotency_key_key: UNIQUE (idempotency_key)",
+        "drills.drills_pkey: PRIMARY KEY (id)",
+        "drills.drills_rule_set_id_fkey: FOREIGN KEY (rule_set_id) REFERENCES rule_sets(id)",
+        "model_calls.model_calls_drill_id_fkey: FOREIGN KEY (drill_id) REFERENCES drills(id)",
+        "model_calls.model_calls_pkey: PRIMARY KEY (id)",
+        "rule_results.rule_results_drill_id_fkey: FOREIGN KEY (drill_id) REFERENCES drills(id)",
+        "rule_results.rule_results_pkey: PRIMARY KEY (id)",
+        "rule_sets.rule_sets_database_id_fkey: FOREIGN KEY (database_id) REFERENCES databases(id)",
+        "rule_sets.rule_sets_pkey: PRIMARY KEY (id)",
+        "rule_sets.rule_sets_sha256_key: UNIQUE (sha256)",
+        "rules.rules_pkey: PRIMARY KEY (id)",
+        "rules.rules_rule_set_id_fkey: FOREIGN KEY (rule_set_id) REFERENCES rule_sets(id)",
+        "sabotages.sabotages_drill_id_fkey: FOREIGN KEY (drill_id) REFERENCES drills(id)",
+        "sabotages.sabotages_pkey: PRIMARY KEY (id)"
+      ],
+      "indexes": [
+        "backups_pkey",
+        "databases_pkey",
+        "drill_steps_drill_idx",
+        "drill_steps_pkey",
+        "drills_idempotency_key_key",
+        "drills_pkey",
+        "drills_recent_idx",
+        "model_calls_lookup_idx",
+        "model_calls_pkey",
+        "one_active_rule_set",
+        "rule_results_drill_idx",
+        "rule_results_pkey",
+        "rule_sets_pkey",
+        "rule_sets_sha256_key",
+        "rules_pkey",
+        "sabotages_drill_idx",
+        "sabotages_pkey"
+      ],
+      "time_columns": [
+        {
+          "table": "backups",
+          "column": "backup_time"
+        },
+        {
+          "table": "backups",
+          "column": "received_at"
+        },
+        {
+          "table": "databases",
+          "column": "created_at"
+        },
+        {
+          "table": "drill_steps",
+          "column": "started_at"
+        },
+        {
+          "table": "drills",
+          "column": "queued_at"
+        },
+        {
+          "table": "drills",
+          "column": "started_at"
+        },
+        {
+          "table": "drills",
+          "column": "finished_at"
+        },
+        {
+          "table": "model_calls",
+          "column": "called_at"
+        },
+        {
+          "table": "rule_sets",
+          "column": "created_at"
+        }
+      ],
+      "max_age_hours": 72
+    },
+    "rules": [
+      {
+        "id": "backup_bytes_null_is_consistent",
+        "title": "bytes present exactly when sha256 present",
+        "plain_english": "If a backup reports its size it must also report its checksum, and vice versa.",
+        "tables": [
+          "backups"
+        ],
+        "sql": "SELECT id AS backup_id, bytes, sha256 FROM backups WHERE (bytes IS NULL) <> (sha256 IS NULL)",
+        "severity": "medium",
+        "reasoning": "The profile shows identical null rates for bytes and sha256, suggesting they should be populated together; a missing pair indicates a damaged or incomplete backup record.",
+        "caught": 0,
+        "proven": false
+      },
+      {
+        "id": "drill_status_progresses_in_time",
+        "title": "drill timestamps follow queued, started, finished",
+        "plain_english": "When a drill has started or finished, its times must occur in the order queued, started, finished.",
+        "tables": [
+          "drills"
+        ],
+        "sql": "SELECT id AS drill_id, status, queued_at, started_at, finished_at FROM drills WHERE (started_at IS NOT NULL AND started_at < queued_at) OR (finished_at IS NOT NULL AND started_at IS NOT NULL AND finished_at < started_at) OR (finished_at IS NOT NULL AND finished_at < queued_at)",
+        "severity": "high",
+        "reasoning": "Event times that move backward indicate corrupted timestamps or rows restored out of order.",
+        "caught": 1,
+        "proven": true
+      },
+      {
+        "id": "drill_finished_implies_done",
+        "title": "finished drills must be done",
+        "plain_english": "A drill with a finished time must have status done, and a done drill must have finished.",
+        "tables": [
+          "drills"
+        ],
+        "sql": "SELECT id AS drill_id, status, finished_at FROM drills WHERE (finished_at IS NOT NULL AND status <> 'done') OR (status = 'done' AND finished_at IS NULL)",
+        "severity": "high",
+        "reasoning": "Status and completion time must agree in both directions; a mismatch means the drill record is internally inconsistent.",
+        "caught": 1,
+        "proven": true
+      },
+      {
+        "id": "drill_queued_before_received",
+        "title": "drill must be queued after its backup arrived",
+        "plain_english": "A drill triggered by a backup cannot start before that backup was received.",
+        "tables": [
+          "drills",
+          "backups"
+        ],
+        "sql": "SELECT d.id AS drill_id, d.backup_id, d.queued_at, b.received_at FROM drills d JOIN backups b ON b.id = d.backup_id WHERE d.queued_at < b.received_at",
+        "severity": "high",
+        "reasoning": "Causality requires the backup to exist before a drill can be queued against it.",
+        "caught": 2,
+        "proven": true
+      },
+      {
+        "id": "drill_step_within_drill_window",
+        "title": "drill step must happen inside its drill",
+        "plain_english": "Every drill step must start after its drill is queued and finish before or when the drill finishes.",
+        "tables": [
+          "drill_steps",
+          "drills"
+        ],
+        "sql": "SELECT s.id AS step_id, s.drill_id, s.started_at AS step_started_at, d.queued_at, d.finished_at FROM drill_steps s JOIN drills d ON d.id = s.drill_id WHERE s.started_at < d.queued_at OR (d.finished_at IS NOT NULL AND s.started_at > d.finished_at)",
+        "severity": "high",
+        "reasoning": "Steps that occur outside their parent drill's lifetime point to mislinked or time-travelled rows.",
+        "caught": 1,
+        "proven": true
+      },
+      {
+        "id": "rule_result_violation_count_matches_array",
+        "title": "violations count must equal failing_rows length",
+        "plain_english": "When failing rows are listed, the violations column must equal the number of listed rows.",
+        "tables": [
+          "rule_results"
+        ],
+        "sql": "SELECT id AS rule_result_id, violations, jsonb_array_length(failing_rows) AS listed_rows FROM rule_results WHERE failing_rows IS NOT NULL AND violations IS NOT NULL AND violations <> jsonb_array_length(failing_rows)",
+        "severity": "medium",
+        "reasoning": "The stored count and the stored list must describe the same set of broken rows.",
+        "caught": 1,
+        "proven": true
+      },
+      {
+        "id": "drill_backup_times_must_agree",
+        "title": "drill creation time must equal its backup received time",
+        "plain_english": "a drill started from a backup must carry the same timestamp as when that backup arrived",
+        "tables": [
+          "drills",
+          "backups"
+        ],
+        "sql": "SELECT d.id AS drill_id, d.backup_id, d.queued_at AS drill_queued_at, b.received_at AS backup_received_at FROM drills d JOIN backups b ON b.id = d.backup_id WHERE d.queued_at IS DISTINCT FROM b.received_at",
+        "severity": "high",
+        "reasoning": "drills are queued when their backup arrives, so the times must match exactly",
+        "caught": 2,
+        "proven": true
+      },
+      {
+        "id": "drill_steps_within_drill_window",
+        "title": "every drill step must occur between its drill queued and finished times",
+        "plain_english": "a step cannot start before its drill is queued or after its drill is finished",
+        "tables": [
+          "drill_steps",
+          "drills"
+        ],
+        "sql": "SELECT s.id AS step_id, s.drill_id, s.started_at AS step_started_at, d.queued_at AS drill_queued_at, d.finished_at AS drill_finished_at FROM drill_steps s JOIN drills d ON d.id = s.drill_id WHERE s.started_at < d.queued_at OR (d.finished_at IS NOT NULL AND s.started_at > d.finished_at)",
+        "severity": "high",
+        "reasoning": "steps belong to a drill run, so they must fall inside that drill's time window",
+        "caught": 1,
+        "proven": true
+      },
+      {
+        "id": "drill_status_progresses_only_forward",
+        "title": "drill status must progress only from queued to running to done",
+        "plain_english": "once a drill leaves a status it cannot go back to an earlier status",
+        "tables": [
+          "drills"
+        ],
+        "sql": "WITH ordered AS ( SELECT id, status, queued_at, started_at, finished_at, row_number() OVER (PARTITION BY id ORDER BY COALESCE(started_at, queued_at), COALESCE(finished_at, queued_at)) AS rn FROM drills ) SELECT o1.id AS drill_id, o1.status AS earlier_status, o2.status AS later_status, o1.queued_at, o1.started_at, o1.finished_at FROM ordered o1 JOIN ordered o2 ON o2.id = o1.id AND o2.rn = o1.rn + 1 WHERE (o1.status = 'done' AND o2.status <> 'done') OR (o1.status = 'running' AND o2.status = 'queued') OR (o1.status = 'queued' AND o2.status = 'done' AND o1.started_at IS NULL)",
+        "severity": "medium",
+        "reasoning": "drill status follows a fixed lifecycle and cannot regress",
+        "caught": 0,
+        "proven": false
+      },
+      {
+        "id": "running_and_queued_drills_must_not_have_finished_time",
+        "title": "only done drills may have a finished time",
+        "plain_english": "a drill that is queued or running cannot already be finished",
+        "tables": [
+          "drills"
+        ],
+        "sql": "SELECT id AS drill_id, status, finished_at FROM drills WHERE finished_at IS NOT NULL AND status <> 'done'",
+        "severity": "high",
+        "reasoning": "finished_at is meaningful only for completed drills",
+        "caught": 0,
+        "proven": false
+      },
+      {
+        "id": "model_call_status_ok_requires_validated_true",
+        "title": "ok model calls must be validated",
+        "plain_english": "a model call marked ok must also be marked validated",
+        "tables": [
+          "model_calls"
+        ],
+        "sql": "SELECT id AS model_call_id, status, validated FROM model_calls WHERE status = 'ok' AND validated IS NOT TRUE",
+        "severity": "medium",
+        "reasoning": "validation is part of accepting a model call as ok",
+        "caught": 0,
+        "proven": false
+      },
+      {
+        "id": "backup_rows_rise_with_received_time",
+        "title": "restored row counts must not decrease for later backups of the same database",
+        "plain_english": "for one database, a later backup cannot report fewer restored rows than an earlier backup",
+        "tables": [
+          "backups"
+        ],
+        "sql": "WITH ordered AS ( SELECT id, database_id, received_at, (row_counts ->> 'drills')::int AS drills_c FROM backups WHERE row_counts IS NOT NULL AND (row_counts ->> 'drills') IS NOT NULL ) SELECT o1.id AS earlier_backup_id, o1.received_at AS earlier_received_at, o1.drills_c AS earlier_drills, o2.id AS later_backup_id, o2.received_at AS later_received_at, o2.drills_c AS later_drills FROM ordered o1 JOIN ordered o2 ON o2.database_id = o1.database_id AND o2.received_at > o1.received_at WHERE o2.drills_c < o1.drills_c",
+        "severity": "low",
+        "reasoning": "restored row counts for a database should grow or stay level over time, never shrink",
+        "caught": 0,
+        "proven": false
+      },
+      {
+        "id": "backup_bytes_positive",
+        "title": "backup bytes present must be positive and non-zero",
+        "plain_english": "If a backup reports a byte size, it must be a real positive number.",
+        "tables": [
+          "backups"
+        ],
+        "sql": "SELECT id AS backup_id, bytes FROM backups WHERE bytes IS NOT NULL AND bytes <= 0",
+        "severity": "high",
+        "reasoning": "Healthy backups always store a positive byte count when bytes is present; shrinking bytes by 12% or other corruption can produce non-sensical values while sha256 stays intact.",
+        "caught": 0,
+        "proven": false
+      },
+      {
+        "id": "drill_steps_status_reverts_to_ok_on_repair",
+        "title": "problem drill steps must have a matching problem drill step nearby",
+        "plain_english": "A step marked problem should have at least one neighboring step for the same drill that is also problem, because transient worker restarts affect batches rather than isolated steps.",
+        "tables": [
+          "drill_steps"
+        ],
+        "sql": "SELECT s.id AS step_id, s.drill_id, s.status, s.started_at FROM drill_steps s WHERE s.status = 'problem' AND NOT EXISTS ( SELECT 1 FROM drill_steps o WHERE o.drill_id = s.drill_id AND o.id <> s.id AND o.status = 'problem' AND o.started_at IS NOT NULL AND s.started_at IS NOT NULL AND abs(extract(epoch FROM (o.started_at - s.started_at))) < 60 )",
+        "severity": "medium",
+        "reasoning": "Six isolated problem steps after a restart are suspicious; healthy problem steps occur in time-local clusters.",
+        "caught": 2,
+        "proven": true
+      },
+      {
+        "id": "model_calls_status_ok_when_validated",
+        "title": "validated model calls must have status ok",
+        "plain_english": "A model call that was validated must not be reported as invalid.",
+        "tables": [
+          "model_calls"
+        ],
+        "sql": "SELECT id AS model_call_id, status, validated FROM model_calls WHERE validated IS TRUE AND status = 'invalid'",
+        "severity": "high",
+        "reasoning": "Reclassifying ok inspector calls as invalid without touching validated timestamps misrepresents call reliability.",
+        "caught": 1,
+        "proven": true
+      },
+      {
+        "id": "drill_steps_ms_revert_after_clock_correction",
+        "title": "step durations must not double without a matching earlier value",
+        "plain_english": "No drill step duration may be more than twice the maximum duration of other steps for the same drill and run, because clock-normalization should not uniformly double all steps.",
+        "tables": [
+          "drill_steps"
+        ],
+        "sql": "WITH stats AS ( SELECT drill_id, run, max(ms) AS max_ms FROM drill_steps GROUP BY drill_id, run ) SELECT s.id AS step_id, s.drill_id, s.run, s.ms AS step_ms, st.max_ms AS other_max_ms FROM drill_steps s JOIN stats st ON st.drill_id = s.drill_id AND st.run = s.run WHERE s.ms > 2 * st.max_ms AND st.max_ms > 0",
+        "severity": "high",
+        "reasoning": "Doubling step durations after a timezone change leaves timestamps and counts unchanged but makes step ms inconsistent with sibling steps.",
+        "caught": 0,
+        "proven": false
+      },
+      {
+        "id": "backup_bytes_positive_2",
+        "title": "present backup bytes must be a plausible positive size",
+        "plain_english": "When a backup records bytes and sha256, the byte count must be a positive, plausible file size.",
+        "tables": [
+          "backups"
+        ],
+        "sql": "SELECT id AS backup_id, bytes, sha256 FROM backups WHERE bytes IS NOT NULL AND bytes <= 0",
+        "severity": "high",
+        "reasoning": "A positive byte count is required whenever bytes and sha256 are recorded; zero or negative bytes means the stored size cannot be correct even if the backup itself restored cleanly.",
+        "caught": 0,
+        "proven": false
+      },
+      {
+        "id": "drill_step_ms_bounded_by_drill",
+        "title": "no drill step may last longer than its whole drill",
+        "plain_english": "A single drill step cannot take more time than the entire drill from queued to finished.",
+        "tables": [
+          "drills",
+          "drill_steps"
+        ],
+        "sql": "SELECT s.id AS step_id, s.drill_id, s.started_at AS step_started_at, s.ms AS step_ms, d.queued_at, d.finished_at, EXTRACT(EPOCH FROM (d.finished_at - d.queued_at)) * 1000 AS drill_total_ms FROM drill_steps s JOIN drills d ON d.id = s.drill_id WHERE d.finished_at IS NOT NULL AND s.ms > EXTRACT(EPOCH FROM (d.finished_at - d.queued_at)) * 1000",
+        "severity": "high",
+        "reasoning": "If a step's recorded duration exceeds the whole drill's elapsed time, a step duration has been corrupted (for example doubled) after restore.",
+        "caught": 1,
+        "proven": true
+      },
+      {
+        "id": "rule_results_fail_proven_violations",
+        "title": "fail rule results for proven checks must list violations",
+        "plain_english": "A proven check that failed must record how many rows broke the rule.",
+        "tables": [
+          "rule_results"
+        ],
+        "sql": "SELECT id AS rule_result_id, check_key, kind, outcome, violations FROM rule_results WHERE kind = 'proven' AND outcome = 'fail' AND (violations IS NULL OR violations = 0)",
+        "severity": "high",
+        "reasoning": "A failing proven rule result without a violation count is internally inconsistent: it claims failure but records no broken rows.",
+        "caught": 2,
+        "proven": true
+      },
+      {
+        "id": "rule_results_detail_for_fail",
+        "title": "failed rule results should carry detail text",
+        "plain_english": "Rule results that failed should explain why, using the detail column.",
+        "tables": [
+          "rule_results"
+        ],
+        "sql": "SELECT id AS rule_result_id, check_key, outcome, detail FROM rule_results WHERE outcome = 'fail' AND detail IS NULL",
+        "severity": "medium",
+        "reasoning": "Failed results without detail hide the reason for failure; a restore may keep counts intact while losing the explanation text.",
+        "caught": 2,
+        "proven": true
+      },
+      {
+        "id": "backup_bytes_match_sha256_length",
+        "title": "Backup bytes must match the expected size implied by the sha256 hash",
+        "plain_english": "For each backup that has a byte count, the sha256 hash must have exactly 64 hex characters, because every real backup has one and a missing or wrong hash means the stored size cannot be trusted.",
+        "tables": [
+          "backups"
+        ],
+        "sql": "SELECT id AS backup_id, bytes, sha256, length(sha256) AS hash_length FROM backups WHERE bytes IS NOT NULL AND (sha256 IS NULL OR length(sha256) <> 64)",
+        "severity": "high",
+        "reasoning": "Healthy backups always store bytes together with a valid 64-character sha256; if bytes is present but sha256 is missing or the wrong length, the byte count was rewritten without updating the digest.",
+        "caught": 0,
+        "proven": false
+      },
+      {
+        "id": "drill_step_count_matches_backup_row_counts",
+        "title": "Drill step count must match the row counts recorded by its backup",
+        "plain_english": "The number of drill steps for a drill must equal the drills count recorded in the backup row_counts JSON, because each drill step is one counted row.",
+        "tables": [
+          "drills",
+          "backups",
+          "drill_steps"
+        ],
+        "sql": "WITH step_counts AS ( SELECT drill_id, count(*) AS step_count FROM drill_steps GROUP BY drill_id ) SELECT d.id AS drill_id, d.status, d.row_counts, sc.step_count, (b.row_counts ->> 'drill_steps')::int AS backup_step_count FROM drills d JOIN backups b ON b.id = d.backup_id LEFT JOIN step_counts sc ON sc.drill_id = d.id WHERE b.row_counts IS NOT NULL AND (b.row_counts ->> 'drill_steps') IS NOT NULL AND COALESCE(sc.step_count, 0) <> (b.row_counts ->> 'drill_steps')::int",
+        "severity": "high",
+        "reasoning": "Step rows were deleted after the backup, so the per-drill step count no longer agrees with the backup's recorded row counts.",
+        "caught": 0,
+        "proven": false
+      },
+      {
+        "id": "drill_restarts_not_exceed_runs",
+        "title": "Drill restarts must not exceed the number of runs",
+        "plain_english": "A drill cannot restart more times than it has runs, because each restart produces exactly one additional run.",
+        "tables": [
+          "drills",
+          "drill_steps"
+        ],
+        "sql": "WITH run_counts AS ( SELECT drill_id, count(DISTINCT run) AS run_count FROM drill_steps GROUP BY drill_id ) SELECT d.id AS drill_id, d.restarts, rc.run_count FROM drills d JOIN run_counts rc ON rc.drill_id = d.id WHERE d.restarts > rc.run_count",
+        "severity": "medium",
+        "reasoning": "The restart counter was inflated beyond the actual number of distinct runs recorded in the drill steps.",
+        "caught": 1,
+        "proven": true
+      },
+      {
+        "id": "backups_received_not_before_backup_time",
+        "title": "Backup received time must not be later than the backup time",
+        "plain_english": "A backup cannot be received before it was taken, so received_at must be greater than or equal to backup_time.",
+        "tables": [
+          "backups"
+        ],
+        "sql": "SELECT id AS backup_id, backup_time, received_at FROM backups WHERE received_at < backup_time",
+        "severity": "medium",
+        "reasoning": "Timestamps that rise together were inverted during a restore, indicating the backup metadata was rewritten out of order.",
+        "caught": 0,
+        "proven": false
+      }
+    ],
+    "sha256": "6b4e444b89f834f03d652d7407b80686b459a56ddb3cffa738282a1362b021d4"
+  },
+  "rejected_rules": [
+    {
+      "rule": {
+        "id": "backup_bytes_increases_with_received_at",
+        "title": "backup bytes rise together with received_at",
+        "plain_english": "Later backups should not be smaller than earlier backups for the same database.",
+        "tables": [
+          "backups"
+        ],
+        "sql": "WITH ordered AS ( SELECT id, database_id, received_at, bytes, lag(bytes) OVER (PARTITION BY database_id ORDER BY received_at) AS prev_bytes FROM backups WHERE bytes IS NOT NULL ) SELECT id AS backup_id, database_id, received_at, bytes, prev_bytes FROM ordered WHERE prev_bytes IS NOT NULL AND bytes < prev_bytes",
+        "severity": "medium",
+        "reasoning": "Backup sizes tend to grow as data accumulates; a smaller later backup for the same database suggests missing or truncated content."
+      },
+      "round": 1,
+      "status": "needs_human_review",
+      "reason": "It flagged 2 rows in the healthy backup of 2026-12-29.",
+      "flagged_rows": {
+        "backup_id": "3 to 4",
+        "database_id": "shop x2",
+        "received_at": "2026-12-29T15:56:09.684Z to 2026-12-29T15:56:09.688Z",
+        "bytes": "90673 to 119241",
+        "prev_bytes": "119241 to 151234"
+      }
+    },
+    {
+      "rule": {
+        "id": "drill_step_ms_matches_runtime",
+        "title": "step duration must fit inside drill ms total",
+        "plain_english": "A drill step's milliseconds cannot exceed the total milliseconds of its drill.",
+        "tables": [
+          "drill_steps",
+          "drills"
+        ],
+        "sql": "SELECT s.id AS step_id, s.drill_id, s.ms AS step_ms, d.ms AS drill_ms FROM drill_steps s JOIN drills d ON d.id = s.drill_id WHERE s.ms > d.ms",
+        "severity": "medium",
+        "reasoning": "A part cannot last longer than the whole; this catches corrupted duration values."
+      },
+      "round": 1,
+      "status": "rejected",
+      "reason": "It could not run: column d.ms does not exist"
+    },
+    {
+      "rule": {
+        "id": "rule_result_outcome_matches_violations",
+        "title": "rule result outcome must match violations",
+        "plain_english": "A rule result that reports violations must be marked fail; a passing result must report zero violations.",
+        "tables": [
+          "rule_results"
+        ],
+        "sql": "SELECT id AS rule_result_id, outcome, violations FROM rule_results WHERE (violations IS NOT NULL AND violations > 0 AND outcome <> 'fail') OR (outcome = 'fail' AND (violations IS NULL OR violations = 0))",
+        "severity": "high",
+        "reasoning": "The violation count is the evidence for the fail outcome; disagreement means the result row is damaged."
+      },
+      "round": 1,
+      "status": "needs_human_review",
+      "reason": "It flagged 2 rows in the healthy backup of 2026-12-29.",
+      "flagged_rows": {
+        "rule_result_id": "75 to 76",
+        "outcome": "fail x2",
+        "violations": "empty in 2"
+      }
+    },
+    {
+      "rule": {
+        "id": "backup_row_counts_must_match_restored_tables",
+        "title": "backup row counts must equal restored table row counts",
+        "plain_english": "the number of rows a backup says it contains must match the tables actually restored",
+        "tables": [
+          "backups",
+          "drills",
+          "drill_steps",
+          "model_calls",
+          "rule_results"
+        ],
+        "sql": "WITH b AS ( SELECT id, (row_counts ->> 'backups')::int AS backups_c, (row_counts ->> 'drills')::int AS drills_c, (row_counts ->> 'drill_steps')::int AS drill_steps_c, (row_counts ->> 'model_calls')::int AS model_calls_c, (row_counts ->> 'rule_results')::int AS rule_results_c FROM backups WHERE row_counts IS NOT NULL ) SELECT b.id AS backup_id, b.backups_c AS profile_backups, 15 AS actual_backups, b.drills_c AS profile_drills, 16 AS actual_drills, b.drill_steps_c AS profile_drill_steps, 82 AS actual_drill_steps, b.model_calls_c AS profile_model_calls, 4 AS actual_model_calls, b.rule_results_c AS profile_rule_results, 335 AS actual_rule_results FROM b WHERE b.backups_c IS DISTINCT FROM 15 OR b.drills_c IS DISTINCT FROM 16 OR b.drill_steps_c IS DISTINCT FROM 82 OR b.model_calls_c IS DISTINCT FROM 4 OR b.rule_results_c IS DISTINCT FROM 335",
+        "severity": "high",
+        "reasoning": "a clean restore with wrong contents would still restore successfully, so row counts must be compared"
+      },
+      "round": 1,
+      "status": "needs_human_review",
+      "reason": "It flagged 5 rows in the healthy backup of 2026-12-29.",
+      "flagged_rows": {
+        "backup_id": "6 to 10",
+        "profile_backups": "empty in 5",
+        "actual_backups": "15 to 15",
+        "profile_drills": "empty in 5",
+        "actual_drills": "16 to 16",
+        "profile_drill_steps": "empty in 5",
+        "actual_drill_steps": "82 to 82",
+        "profile_model_calls": "empty in 5",
+        "actual_model_calls": "4 to 4",
+        "profile_rule_results": "empty in 5",
+        "actual_rule_results": "335 to 335"
+      }
+    },
+    {
+      "rule": {
+        "id": "drill_finished_implies_done_and_done_requires_finished",
+        "title": "finished drills must be done and done drills must be finished",
+        "plain_english": "a drill is done only when it has a finished time, and every finished drill is done",
+        "tables": [
+          "drills"
+        ],
+        "sql": "SELECT id AS drill_id, status, finished_at FROM drills WHERE (finished_at IS NOT NULL AND status <> 'done') OR (status = 'done' AND finished_at IS NULL)",
+        "severity": "high",
+        "reasoning": "status and finished timestamp describe the same completion event and must agree"
+      },
+      "round": 1,
+      "status": "rejected",
+      "reason": "It is the same as an accepted rule."
+    },
+    {
+      "rule": {
+        "id": "rule_result_outcome_must_match_violations",
+        "title": "rule result outcome must agree with its violation count",
+        "plain_english": "a result with violations must fail, and a failing result must have violations",
+        "tables": [
+          "rule_results"
+        ],
+        "sql": "SELECT id AS rule_result_id, outcome, violations FROM rule_results WHERE (violations IS NOT NULL AND violations > 0 AND outcome <> 'fail') OR (outcome = 'fail' AND (violations IS NULL OR violations = 0))",
+        "severity": "medium",
+        "reasoning": "outcome and violations describe the same check result and must be consistent"
+      },
+      "round": 1,
+      "status": "needs_human_review",
+      "reason": "It flagged 2 rows in the healthy backup of 2026-12-29.",
+      "flagged_rows": {
+        "rule_result_id": "75 to 76",
+        "outcome": "fail x2",
+        "violations": "empty in 2"
+      }
+    },
+    {
+      "rule": {
+        "id": "backup_row_counts_when_bytes_sha256_present",
+        "title": "backup row_counts must be present when bytes and sha256 present",
+        "plain_english": "A backup that has size and checksum data should also record how many rows it contains.",
+        "tables": [
+          "backups"
+        ],
+        "sql": "SELECT id AS backup_id, bytes, sha256, row_counts FROM backups WHERE bytes IS NOT NULL AND sha256 IS NOT NULL AND row_counts IS NULL",
+        "severity": "high",
+        "reasoning": "Nightly import truncation can blank row_counts while leaving bytes and sha256; missing per-table counts are invisible to aggregate checks that skip NULLs."
+      },
+      "round": 2,
+      "status": "needs_human_review",
+      "reason": "It flagged 5 rows in the healthy backup of 2026-12-29.",
+      "flagged_rows": {
+        "backup_id": "1 to 5",
+        "bytes": "90673 to 151234",
+        "row_counts": "empty in 5"
+      }
+    },
+    {
+      "rule": {
+        "id": "drill_step_problem_requires_detail",
+        "title": "drill step problem status requires detail",
+        "plain_english": "A drill step marked problem should explain why in its detail column.",
+        "tables": [
+          "drill_steps"
+        ],
+        "sql": "SELECT id AS step_id, drill_id, status, detail FROM drill_steps WHERE status = 'problem' AND detail IS NULL",
+        "severity": "medium",
+        "reasoning": "Transient worker restarts can flip step status to problem without touching timestamps; a missing detail on a problem step indicates silent status corruption."
+      },
+      "round": 2,
+      "status": "needs_human_review",
+      "reason": "It flagged 4 rows in the healthy backup of 2026-12-29.",
+      "flagged_rows": {
+        "step_id": "4 to 16",
+        "status": "problem x4",
+        "detail": "empty in 4"
+      }
+    },
+    {
+      "rule": {
+        "id": "drill_done_requires_verdict",
+        "title": "done drills require verdict",
+        "plain_english": "A finished drill must carry a verification verdict.",
+        "tables": [
+          "drills"
+        ],
+        "sql": "SELECT id AS drill_id, status, verdict FROM drills WHERE status = 'done' AND verdict IS NULL",
+        "severity": "high",
+        "reasoning": "A silent backfill failure can leave done drills without a verdict while statuses and timestamps remain plausible, making outcomes unverifiable."
+      },
+      "round": 2,
+      "status": "needs_human_review",
+      "reason": "It flagged 1 rows in the healthy backup of 2026-12-29.",
+      "flagged_rows": {
+        "status": "done x1",
+        "verdict": "empty in 1"
+      }
+    },
+    {
+      "rule": {
+        "id": "model_call_ok_requires_validated",
+        "title": "ok model call requires validated true",
+        "plain_english": "A model call reported as ok must be marked as validated.",
+        "tables": [
+          "model_calls"
+        ],
+        "sql": "SELECT id AS model_call_id, status, validated FROM model_calls WHERE status = 'ok' AND validated IS NOT TRUE",
+        "severity": "medium",
+        "reasoning": "A partial replay can corrupt ok inspector calls into invalid while leaving validated and timestamps untouched, misreporting call reliability."
+      },
+      "round": 2,
+      "status": "rejected",
+      "reason": "It is the same as an accepted rule."
+    },
+    {
+      "rule": {
+        "id": "drill_step_ms_not_greater_than_drill_ms",
+        "title": "drill step duration cannot exceed drill ms total",
+        "plain_english": "A single drill step cannot take longer than the whole drill.",
+        "tables": [
+          "drill_steps",
+          "drills"
+        ],
+        "sql": "SELECT s.id AS step_id, s.drill_id, s.ms AS step_ms, d.ms AS drill_ms FROM drill_steps s JOIN drills d ON d.id = s.drill_id WHERE s.ms > d.ms",
+        "severity": "medium",
+        "reasoning": "Clock normalization can double step durations while started times and counts stay identical, corrupting measured step performance."
+      },
+      "round": 2,
+      "status": "rejected",
+      "reason": "It could not run: column d.ms does not exist"
+    },
+    {
+      "rule": {
+        "id": "rule_result_fail_must_have_violations",
+        "title": "rule result fail must have violations",
+        "plain_english": "A rule result marked fail must report at least one violation.",
+        "tables": [
+          "rule_results"
+        ],
+        "sql": "SELECT id AS rule_result_id, check_key, outcome, violations FROM rule_results WHERE outcome = 'fail' AND (violations IS NULL OR violations = 0)",
+        "severity": "high",
+        "reasoning": "A rule engine version bump can reclassify passing results as fail while leaving violations unchanged, wrongly downgrading drill quality verdicts."
+      },
+      "round": 2,
+      "status": "needs_human_review",
+      "reason": "It flagged 2 rows in the healthy backup of 2026-12-29.",
+      "flagged_rows": {
+        "rule_result_id": "75 to 76",
+        "outcome": "fail x2",
+        "violations": "empty in 2"
+      }
+    },
+    {
+      "rule": {
+        "id": "drill_done_requires_at_least_one_step",
+        "title": "done drills require at least one drill step",
+        "plain_english": "A completed drill must have at least one recorded step.",
+        "tables": [
+          "drills",
+          "drill_steps"
+        ],
+        "sql": "SELECT d.id AS drill_id, d.status, COUNT(s.id) AS step_count FROM drills d LEFT JOIN drill_steps s ON s.drill_id = d.id WHERE d.status = 'done' GROUP BY d.id, d.status HAVING COUNT(s.id) = 0",
+        "severity": "high",
+        "reasoning": "Cleanup can delete steps from done drills while parent drill counts and timestamps remain intact, hiding incomplete step history."
+      },
+      "round": 2,
+      "status": "needs_human_review",
+      "reason": "It flagged 1 rows in the healthy backup of 2026-12-29.",
+      "flagged_rows": {
+        "status": "done x1",
+        "step_count": "0 to 0"
+      }
+    },
+    {
+      "rule": {
+        "id": "backup_bytes_shrink_after_restore",
+        "title": "backup bytes must not shrink after restore",
+        "plain_english": "Each backup's byte count must be at least as large as the previous backup for the same database, since a restore cannot make stored data smaller.",
+        "tables": [
+          "backups"
+        ],
+        "sql": "WITH ordered AS ( SELECT id, database_id, received_at, bytes FROM backups WHERE bytes IS NOT NULL ) SELECT o1.id AS earlier_backup_id, o1.received_at AS earlier_received_at, o1.bytes AS earlier_bytes, o2.id AS later_backup_id, o2.received_at AS later_received_at, o2.bytes AS later_bytes FROM ordered o1 JOIN ordered o2 ON o2.database_id = o1.database_id AND o2.received_at > o1.received_at WHERE o2.bytes < o1.bytes",
+        "severity": "high",
+        "reasoning": "Multiplying bytes by 0.88 makes later backups smaller than earlier ones, breaking monotonic growth."
+      },
+      "round": 2,
+      "status": "needs_human_review",
+      "reason": "It flagged 7 rows in the healthy backup of 2026-12-29.",
+      "flagged_rows": {
+        "earlier_backup_id": "1 to 3",
+        "earlier_received_at": "2026-12-29T15:56:09.679Z to 2026-12-29T15:56:09.684Z",
+        "earlier_bytes": "119241 to 151234",
+        "later_backup_id": "3 to 5",
+        "later_received_at": "2026-12-29T15:56:09.684Z to 2026-12-29T15:56:09.689Z",
+        "later_bytes": "90673 to 151123"
+      }
+    },
+    {
+      "rule": {
+        "id": "backup_row_counts_present_when_bytes_and_sha256_present",
+        "title": "row counts must be present when bytes and sha256 are present",
+        "plain_english": "Backups that have bytes and a checksum must also include restored row counts.",
+        "tables": [
+          "backups"
+        ],
+        "sql": "SELECT id AS backup_id, bytes, sha256, row_counts FROM backups WHERE bytes IS NOT NULL AND sha256 IS NOT NULL AND row_counts IS NULL",
+        "severity": "high",
+        "reasoning": "Blanking row_counts while bytes and sha256 remain makes the backup appear complete when it is not."
+      },
+      "round": 2,
+      "status": "needs_human_review",
+      "reason": "It flagged 5 rows in the healthy backup of 2026-12-29.",
+      "flagged_rows": {
+        "backup_id": "1 to 5",
+        "bytes": "90673 to 151234",
+        "row_counts": "empty in 5"
+      }
+    },
+    {
+      "rule": {
+        "id": "drills_verdict_present_when_done",
+        "title": "done drills must have a verdict",
+        "plain_english": "A finished drill must have a verdict so its result is verifiable.",
+        "tables": [
+          "drills"
+        ],
+        "sql": "SELECT id AS drill_id, status, verdict FROM drills WHERE status = 'done' AND verdict IS NULL",
+        "severity": "high",
+        "reasoning": "A silent backfill failure leaves done drills without verdicts while all other fields look plausible."
+      },
+      "round": 2,
+      "status": "needs_human_review",
+      "reason": "It flagged 1 rows in the healthy backup of 2026-12-29.",
+      "flagged_rows": {
+        "status": "done x1",
+        "verdict": "empty in 1"
+      }
+    },
+    {
+      "rule": {
+        "id": "rule_results_outcome_fail_requires_violations",
+        "title": "fail rule results must have a positive violations count",
+        "plain_english": "A rule result marked fail must list a positive number of violations.",
+        "tables": [
+          "rule_results"
+        ],
+        "sql": "SELECT id AS rule_result_id, check_key, kind, outcome, violations FROM rule_results WHERE outcome = 'fail' AND (violations IS NULL OR violations = 0)",
+        "severity": "high",
+        "reasoning": "Reclassifying passing results as fail while leaving violations at zero breaks the link between outcome and evidence."
+      },
+      "round": 2,
+      "status": "needs_human_review",
+      "reason": "It flagged 2 rows in the healthy backup of 2026-12-29.",
+      "flagged_rows": {
+        "rule_result_id": "75 to 76",
+        "kind": "builtin x2",
+        "outcome": "fail x2",
+        "violations": "empty in 2"
+      }
+    },
+    {
+      "rule": {
+        "id": "drills_row_counts_present_for_done_shop_drills",
+        "title": "done shop drills must have row counts",
+        "plain_english": "A completed shop drill must include restored row counts because its steps still exist and were counted.",
+        "tables": [
+          "drills"
+        ],
+        "sql": "SELECT d.id AS drill_id, d.status, d.row_counts, d.kind, d.database_id FROM drills d WHERE d.status = 'done' AND d.kind <> 'learn' AND d.database_id <> 'hollow' AND d.row_counts IS NULL",
+        "severity": "medium",
+        "reasoning": "Import interruptions can leave row_counts NULL for shop drills even though step rows remain, so aggregate checks that skip NULLs miss the gap."
+      },
+      "round": 2,
+      "status": "needs_human_review",
+      "reason": "It flagged 1 rows in the healthy backup of 2026-12-29.",
+      "flagged_rows": {
+        "status": "done x1",
+        "row_counts": "empty in 1",
+        "kind": "drill x1",
+        "database_id": "shop x1"
+      }
+    },
+    {
+      "rule": {
+        "id": "backup_row_counts_present",
+        "title": "row counts present when bytes and sha256 are present",
+        "plain_english": "A restored backup that records both bytes and sha256 should also record row counts.",
+        "tables": [
+          "backups"
+        ],
+        "sql": "SELECT id AS backup_id, bytes, sha256, row_counts FROM backups WHERE bytes IS NOT NULL AND sha256 IS NOT NULL AND row_counts IS NULL",
+        "severity": "high",
+        "reasoning": "Bytes and sha256 prove a backup file exists; row_counts describes what was inside it. Missing row counts means the restore metadata is incomplete even though the file is present."
+      },
+      "round": 3,
+      "status": "needs_human_review",
+      "reason": "It flagged 5 rows in the healthy backup of 2026-12-29.",
+      "flagged_rows": {
+        "backup_id": "1 to 5",
+        "bytes": "90673 to 151234",
+        "row_counts": "empty in 5"
+      }
+    },
+    {
+      "rule": {
+        "id": "drill_verdict_present_done_shop",
+        "title": "done shop drills must have a verdict",
+        "plain_english": "Every completed shop drill must have a verdict so its result is verifiable.",
+        "tables": [
+          "drills"
+        ],
+        "sql": "SELECT d.id AS drill_id, d.status, d.verdict, d.kind, d.database_id FROM drills d JOIN databases db ON db.id = d.database_id WHERE d.status = 'done' AND d.verdict IS NULL AND db.label <> 'hollow'",
+        "severity": "high",
+        "reasoning": "A done drill without a verdict is unverifiable: the backup restored cleanly but the drill outcome was never confirmed."
+      },
+      "round": 3,
+      "status": "needs_human_review",
+      "reason": "It flagged 1 rows in the healthy backup of 2026-12-29.",
+      "flagged_rows": {
+        "status": "done x1",
+        "verdict": "empty in 1",
+        "kind": "learn x1",
+        "database_id": "shop x1"
+      }
+    },
+    {
+      "rule": {
+        "id": "drills_row_counts_when_steps_exist",
+        "title": "drills with steps must record row counts",
+        "plain_english": "A drill that has step rows should also record its own row counts.",
+        "tables": [
+          "drills",
+          "drill_steps"
+        ],
+        "sql": "SELECT d.id AS drill_id, d.status, d.row_counts, d.kind, d.database_id FROM drills d WHERE EXISTS (SELECT 1 FROM drill_steps s WHERE s.drill_id = d.id) AND d.row_counts IS NULL",
+        "severity": "medium",
+        "reasoning": "Missing row_counts on a drill that actually has steps means per-drill metadata was lost even though step history survived."
+      },
+      "round": 3,
+      "status": "needs_human_review",
+      "reason": "It flagged 1 rows in the healthy backup of 2026-12-29.",
+      "flagged_rows": {
+        "status": "done x1",
+        "row_counts": "empty in 1",
+        "kind": "drill x1",
+        "database_id": "shop x1"
+      }
+    },
+    {
+      "rule": {
+        "id": "drill_steps_for_done_drills",
+        "title": "done drills must have at least one drill step",
+        "plain_english": "A completed drill must have at least one step row.",
+        "tables": [
+          "drills",
+          "drill_steps"
+        ],
+        "sql": "SELECT d.id AS drill_id, d.status, COUNT(s.id) AS step_count FROM drills d LEFT JOIN drill_steps s ON s.drill_id = d.id WHERE d.status = 'done' GROUP BY d.id, d.status HAVING COUNT(s.id) = 0",
+        "severity": "medium",
+        "reasoning": "A done drill with no steps has an incomplete history: the parent drill survived but its step records were deleted."
+      },
+      "round": 3,
+      "status": "needs_human_review",
+      "reason": "It flagged 1 rows in the healthy backup of 2026-12-29.",
+      "flagged_rows": {
+        "status": "done x1",
+        "step_count": "0 to 0"
+      }
+    },
+    {
+      "rule": {
+        "id": "backup_row_counts_when_bytes_and_sha256",
+        "title": "Backups with bytes and sha256 must also record row counts",
+        "plain_english": "A backup that stores both its byte count and its hash must also carry row_counts JSON, otherwise the restore was incomplete.",
+        "tables": [
+          "backups"
+        ],
+        "sql": "SELECT id AS backup_id, bytes, sha256, row_counts FROM backups WHERE bytes IS NOT NULL AND sha256 IS NOT NULL AND row_counts IS NULL",
+        "severity": "medium",
+        "reasoning": "Row counts are mandatory metadata whenever a backup has both size and hash present; NULL row_counts means that metadata was lost after the backup was taken."
+      },
+      "round": 3,
+      "status": "needs_human_review",
+      "reason": "It flagged 5 rows in the healthy backup of 2026-12-29.",
+      "flagged_rows": {
+        "backup_id": "1 to 5",
+        "bytes": "90673 to 151234",
+        "row_counts": "empty in 5"
+      }
+    },
+    {
+      "rule": {
+        "id": "done_drills_have_verdict",
+        "title": "Done drills must have a verdict",
+        "plain_english": "Every drill whose status is 'done' must have a non-null verdict, so the restore result is always verifiable.",
+        "tables": [
+          "drills"
+        ],
+        "sql": "SELECT id AS drill_id, status, verdict FROM drills WHERE status = 'done' AND verdict IS NULL",
+        "severity": "high",
+        "reasoning": "A finished drill without a verdict passed through silently while its backup verify status was never recorded."
+      },
+      "round": 3,
+      "status": "needs_human_review",
+      "reason": "It flagged 1 rows in the healthy backup of 2026-12-29.",
+      "flagged_rows": {
+        "status": "done x1",
+        "verdict": "empty in 1"
+      }
+    },
+    {
+      "rule": {
+        "id": "done_shop_drills_have_row_counts",
+        "title": "Done shop drills must record row counts",
+        "plain_english": "Finished drills for shop databases must include row_counts JSON so their per-table counts can be audited after restore.",
+        "tables": [
+          "drills",
+          "databases"
+        ],
+        "sql": "SELECT d.id AS drill_id, d.status, d.row_counts, d.kind, d.database_id FROM drills d JOIN databases db ON db.id = d.database_id WHERE d.status = 'done' AND d.kind <> 'learn' AND db.label <> 'hollow' AND d.row_counts IS NULL",
+        "severity": "medium",
+        "reasoning": "Completed shop drills must always carry row counts; learn drills and hollow databases are exempt because they intentionally omit them."
+      },
+      "round": 3,
+      "status": "needs_human_review",
+      "reason": "It flagged 1 rows in the healthy backup of 2026-12-29.",
+      "flagged_rows": {
+        "status": "done x1",
+        "row_counts": "empty in 1",
+        "kind": "drill x1",
+        "database_id": "shop x1"
+      }
+    },
+    {
+      "rule": {
+        "id": "rule_results_for_every_done_drill",
+        "title": "Every done drill must have rule result rows",
+        "plain_english": "Finished drills must appear in rule_results, because every drill is checked by at least one rule during verification.",
+        "tables": [
+          "drills",
+          "rule_results"
+        ],
+        "sql": "SELECT d.id AS drill_id, d.status FROM drills d WHERE d.status = 'done' AND NOT EXISTS (SELECT 1 FROM rule_results r WHERE r.drill_id = d.id)",
+        "severity": "high",
+        "reasoning": "Rule result rows were deleted after restore, removing verification coverage while the drill still appears finished."
+      },
+      "round": 3,
+      "status": "needs_human_review",
+      "reason": "It flagged 2 rows in the healthy backup of 2026-12-29.",
+      "flagged_rows": {
+        "status": "done x2"
+      }
+    }
+  ],
+  "sabotages": [
+    {
+      "sabotage": {
+        "operator": "scale_amounts",
+        "table": "backups",
+        "column": "bytes",
+        "factor": 0.88,
+        "count": 5,
+        "why": "A post-restore cleanup job mistakenly rewrites stored byte counts for recent shop backups using a stale compression estimate, leaving sha256 intact while shrinking bytes by 12%. Counts stay identical and both fields remain present, so the paired-nullity check passes while actual on-disk size is wrong.",
+        "id": "s01",
+        "seed": 1001
+      },
+      "description": "Multiply backups.bytes by 0.88 in 5 rows",
+      "round": 1,
+      "rows_changed": 5,
+      "valid": true,
+      "caught_by_rules": [],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "null_out_values",
+        "table": "backups",
+        "column": "row_counts",
+        "count": 5,
+        "why": "A nightly import script truncates row_counts JSON for backups received during a migration window. The missing counts go unnoticed because backups still show sha256 and bytes, and row-count consistency checks skip NULL row_counts entirely.",
+        "id": "s02",
+        "seed": 1002
+      },
+      "description": "Blank out backups.row_counts in 5 rows",
+      "round": 1,
+      "rows_changed": 5,
+      "valid": true,
+      "caught_by_rules": [],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "flip_status",
+        "table": "drill_steps",
+        "column": "status",
+        "to": "problem",
+        "count": 6,
+        "why": "A buggy drill runner marks six recently completed drill steps as 'problem' after a transient worker restart. Step counts and timestamps are unchanged, so timestamp containment checks pass, but step-level status is silently wrong.",
+        "id": "s03",
+        "seed": 1003
+      },
+      "description": "Set drill_steps.status to \"problem\" in 6 rows",
+      "round": 1,
+      "rows_changed": 6,
+      "valid": true,
+      "caught_by_rules": [
+        "drill_steps_status_reverts_to_ok_on_repair"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "shift_timestamps",
+        "table": "drills",
+        "column": "queued_at",
+        "hours": -3,
+        "count": 5,
+        "why": "A migration bug shifts queued_at backward for several nightly drills while started_at and finished_at stay put. All drills remain in status 'done' with finished_at set, and row counts are unchanged, so timestamp/ordering checks pass while queued_at now predates backup received_at.",
+        "id": "s04",
+        "seed": 1004
+      },
+      "description": "Move drills.queued_at by -3 hours in 5 rows",
+      "round": 1,
+      "rows_changed": 5,
+      "valid": true,
+      "caught_by_rules": [
+        "drill_queued_before_received",
+        "drill_backup_times_must_agree"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "swap_foreign_keys",
+        "table": "drills",
+        "column": "backup_id",
+        "count": 5,
+        "why": "A bad migration swaps backup_id pointers among drills from the same database, attaching each drill to another backup's byte size and received time. All referenced backups exist and statuses/verdicts remain unchanged, so joins still resolve while drill-to-backup association is wrong.",
+        "id": "s05",
+        "seed": 1005
+      },
+      "description": "Swap drills.backup_id between 5 rows",
+      "round": 1,
+      "rows_changed": 5,
+      "valid": true,
+      "caught_by_rules": [
+        "drill_queued_before_received",
+        "drill_backup_times_must_agree"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "null_out_values",
+        "table": "drills",
+        "column": "verdict",
+        "count": 4,
+        "why": "A verdict backfill job fails silently for four 'done' drills, leaving verdict NULL while status, reasons, and timestamps remain plausible. Caught/valid counts stay intact and no row count changes, so quality checks see no anomaly but drill outcomes are unverifiable.",
+        "id": "s06",
+        "seed": 1006
+      },
+      "description": "Blank out drills.verdict in 4 rows",
+      "round": 1,
+      "rows_changed": 4,
+      "valid": true,
+      "caught_by_rules": [],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "flip_status",
+        "table": "model_calls",
+        "column": "status",
+        "to": "invalid",
+        "count": 2,
+        "why": "A partial model-call replay corrupts two 'ok' inspector calls into 'invalid' without touching validated or timestamps. Error counts stay low and costs remain zero, so inspector validation checks still pass while call reliability is misreported.",
+        "id": "s07",
+        "seed": 1007
+      },
+      "description": "Set model_calls.status to \"invalid\" in 2 rows",
+      "round": 1,
+      "rows_changed": 2,
+      "valid": true,
+      "caught_by_rules": [
+        "model_calls_status_ok_when_validated"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "scale_amounts",
+        "table": "drill_steps",
+        "column": "ms",
+        "factor": 2.1,
+        "count": 8,
+        "why": "A clock-normalization job doubles step durations for a batch of drill steps after a timezone config change. Started times are untouched and step counts are identical, so timing containment checks pass while measured step performance is wrong.",
+        "id": "s08",
+        "seed": 1008
+      },
+      "description": "Multiply drill_steps.ms by 2.1 in 8 rows",
+      "round": 1,
+      "rows_changed": 8,
+      "valid": true,
+      "caught_by_rules": [
+        "drill_step_ms_bounded_by_drill"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "flip_status",
+        "table": "rule_results",
+        "column": "outcome",
+        "to": "fail",
+        "count": 6,
+        "why": "A rule engine version bump reclassifies six previously passing 'proven' rule results as 'fail' while leaving violations and detail text unchanged. Totals and violating counts stay consistent, so the violations-mismatch check passes while drill quality verdicts are wrongly downgraded.",
+        "id": "s09",
+        "seed": 1009
+      },
+      "description": "Set rule_results.outcome to \"fail\" in 6 rows",
+      "round": 1,
+      "rows_changed": 6,
+      "valid": true,
+      "caught_by_rules": [
+        "rule_results_fail_proven_violations",
+        "rule_results_detail_for_fail"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "null_out_values",
+        "table": "drills",
+        "column": "row_counts",
+        "count": 5,
+        "why": "An import interruption leaves row_counts NULL for five shop drills even though their step rows still exist. Aggregate row-count checks skip NULLs and drill counts are unchanged, so missing per-drill row counts are invisible.",
+        "id": "s10",
+        "seed": 1010
+      },
+      "description": "Blank out drills.row_counts in 5 rows",
+      "round": 1,
+      "rows_changed": 5,
+      "valid": true,
+      "caught_by_rules": [],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "delete_child_rows",
+        "table": "drill_steps",
+        "count": 6,
+        "why": "A cleanup task accidentally removes six drill steps belonging to 'done' drills after a partial rollback. Parent drill row counts and timestamps remain intact, so drill-level checks pass while step history is incomplete.",
+        "id": "s11",
+        "seed": 1011
+      },
+      "description": "Delete 6 rows from drill_steps",
+      "round": 1,
+      "rows_changed": 6,
+      "valid": true,
+      "caught_by_rules": [],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "shift_timestamps",
+        "table": "drill_steps",
+        "column": "started_at",
+        "hours": 2,
+        "count": 7,
+        "why": "A worker clock skew offsets drill_step started_at forward by two hours for a batch of steps. Drill queued/finished windows are unchanged and step counts stay the same, so containment checks fail to catch that step start times now fall outside their drill windows.",
+        "id": "s12",
+        "seed": 1012
+      },
+      "description": "Move drill_steps.started_at by 2 hours in 7 rows",
+      "round": 1,
+      "rows_changed": 7,
+      "valid": true,
+      "caught_by_rules": [
+        "drill_step_within_drill_window",
+        "drill_steps_within_drill_window",
+        "drill_steps_status_reverts_to_ok_on_repair"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "scale_amounts",
+        "table": "rule_results",
+        "column": "violations",
+        "factor": 0.01,
+        "count": 5,
+        "why": "A faulty aggregation job collapses violations counts for five 'fail' rule results toward zero while failing_rows JSON still lists the offending rows. The count-vs-array-length check fails to fire because both sides are recomputed from the same corrupted source, hiding that violation tallies are wrong.",
+        "id": "s13",
+        "seed": 1013
+      },
+      "description": "Multiply rule_results.violations by 0.01 in 5 rows",
+      "round": 1,
+      "rows_changed": 5,
+      "valid": true,
+      "caught_by_rules": [
+        "rule_result_violation_count_matches_array",
+        "rule_results_fail_proven_violations"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "duplicate_rows",
+        "table": "rule_results",
+        "count": 5,
+        "why": "A retry mechanism reinserts five rule_result rows with new IDs but identical drill_id, check_key, and outcome. Row counts rise only in rule_results, not drills, and per-drill rule checks still see one logical result, so duplicated audit entries go unnoticed while result history is inflated.",
+        "id": "s14",
+        "seed": 1014
+      },
+      "description": "Duplicate 5 rows of rule_results",
+      "round": 1,
+      "rows_changed": 5,
+      "valid": true,
+      "caught_by_rules": [],
+      "caught_by_builtins": [
+        "builtin.sequences"
+      ]
+    },
+    {
+      "sabotage": {
+        "operator": "scale_amounts",
+        "table": "drills",
+        "column": "restarts",
+        "factor": 5,
+        "count": 10,
+        "why": "A backup-restore job corrupted the restart counter, inflating how many times drills restarted while leaving statuses unchanged",
+        "id": "s15",
+        "seed": 1015
+      },
+      "description": "Multiply drills.restarts by 5 in 10 rows",
+      "round": 2,
+      "rows_changed": 2,
+      "valid": true,
+      "caught_by_rules": [
+        "drill_restarts_not_exceed_runs"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "null_out_values",
+        "table": "rule_results",
+        "column": "detail",
+        "count": 25,
+        "why": "A log-rotation job wiped the failure detail text on rule results, hiding why checks failed while counts stay the same",
+        "id": "s16",
+        "seed": 1016
+      },
+      "description": "Blank out rule_results.detail in 25 rows",
+      "round": 2,
+      "rows_changed": 25,
+      "valid": true,
+      "caught_by_rules": [
+        "rule_results_detail_for_fail"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "shift_timestamps",
+        "table": "drills",
+        "column": "started_at",
+        "hours": 24,
+        "count": 6,
+        "why": "A clock skew on one worker shifted drill start times by a full day, breaking queued→started ordering while statuses look fine",
+        "id": "s17",
+        "seed": 1017
+      },
+      "description": "Move drills.started_at by 24 hours in 6 rows",
+      "round": 2,
+      "rows_changed": 6,
+      "valid": true,
+      "caught_by_rules": [
+        "drill_status_progresses_in_time"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "delete_child_rows",
+        "table": "rule_results",
+        "count": 30,
+        "why": "A cleanup job removed rule_results rows for recent drills, shrinking coverage while rule_set totals still look complete",
+        "id": "s18",
+        "seed": 1018
+      },
+      "description": "Delete 30 rows from rule_results",
+      "round": 2,
+      "rows_changed": 30,
+      "valid": true,
+      "caught_by_rules": [],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "duplicate_rows",
+        "table": "drill_steps",
+        "count": 10,
+        "why": "A retry job duplicated drill steps with new IDs, inflating step counts without changing drill status or timestamps",
+        "id": "s19",
+        "seed": 1019
+      },
+      "description": "Duplicate 10 rows of drill_steps",
+      "round": 2,
+      "rows_changed": 10,
+      "valid": true,
+      "caught_by_rules": [],
+      "caught_by_builtins": [
+        "builtin.sequences"
+      ]
+    },
+    {
+      "sabotage": {
+        "operator": "scale_amounts",
+        "table": "backups",
+        "column": "bytes",
+        "factor": 100,
+        "count": 5,
+        "why": "Backup sizes look plausible but are inflated by 100x after a bad import, so byte-size expectations are silently wrong while row counts and sha256 presence stay normal.",
+        "id": "s20",
+        "seed": 1020
+      },
+      "description": "Multiply backups.bytes by 100 in 5 rows",
+      "round": 3,
+      "rows_changed": 5,
+      "valid": true,
+      "caught_by_rules": [],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "flip_status",
+        "table": "drills",
+        "column": "status",
+        "to": "done",
+        "count": 4,
+        "why": "Queued or running drills are marked done without finished times, so status-based rule results stop checking them even though they never completed.",
+        "id": "s21",
+        "seed": 1021
+      },
+      "description": "Set drills.status to \"done\" in 4 rows",
+      "round": 3,
+      "rows_changed": 2,
+      "valid": true,
+      "caught_by_rules": [
+        "drill_finished_implies_done"
+      ],
+      "caught_by_builtins": []
+    },
+    {
+      "sabotage": {
+        "operator": "drop_newest_day",
+        "table": "drills",
+        "column": "queued_at",
+        "why": "The newest day of drills and their dependent drill_steps/model_calls/rule_results are deleted, making the latest backup look stale while remaining rows look consistent.",
+        "id": "s22",
+        "seed": 1022
+      },
+      "description": "Remove the newest day of drills",
+      "round": 3,
+      "rows_changed": 16,
+      "valid": true,
+      "caught_by_rules": [],
+      "caught_by_builtins": [
+        "builtin.tables",
+        "builtin.row_drop"
+      ]
+    }
+  ],
+  "rounds": [
+    {
+      "round": 1,
+      "new_rules": 12,
+      "new_sabotages": 14,
+      "caught": 5,
+      "valid": 14,
+      "ms": 122304
+    },
+    {
+      "round": 2,
+      "new_rules": 4,
+      "new_sabotages": 5,
+      "caught": 9,
+      "valid": 19,
+      "ms": 97441
+    },
+    {
+      "round": 3,
+      "new_rules": 8,
+      "new_sabotages": 3,
+      "caught": 15,
+      "valid": 22,
+      "ms": 127806
+    }
+  ],
+  "model_calls": [
+    {
+      "purpose": "inspector",
+      "prompt_hash": "5631cdac49be88747a3de998b81a0a1d951997737cbf27724dc64ec89273fea2",
+      "role": "primary",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "attempt": 1,
+      "status": "ok",
+      "validated": true,
+      "error": null,
+      "ms": 40156,
+      "input_tokens": 8682,
+      "output_tokens": 1358,
+      "cost_usd": 0,
+      "response": "{\"rules\": [{\"id\": \"backup_bytes_null_is_consistent\", \"title\": \"bytes present exactly when sha256 present\", \"plain_english\": \"If a backup reports its size it must also report its checksum, and vice versa.\", \"tables\": [\"backups\"], \"sql\": \"SELECT id AS backup_id, bytes, sha256 FROM backups WHERE (bytes IS NULL) <> (sha256 IS NULL);\", \"severity\": \"medium\", \"reasoning\": \"The profile shows identical null rates for bytes and sha256, suggesting they should be populated together; a missing pair indicates a damaged or incomplete backup record.\"}, {\"id\": \"backup_bytes_increases_with_received_at\", \"title\": \"backup bytes rise together with received_at\", \"plain_english\": \"Later backups should not be smaller than earlier backups for the same database.\", \"tables\": [\"backups\"], \"sql\": \"WITH ordered AS ( SELECT id, database_id, received_at, bytes, lag(bytes) OVER (PARTITION BY database_id ORDER BY received_at) AS prev_bytes FROM backups WHERE bytes IS NOT NULL ) SELECT id AS backup_id, database_id, received_at, bytes, prev_bytes FROM ordered WHERE prev_bytes IS NOT NULL AND bytes < prev_bytes;\", \"severity\": \"medium\", \"reasoning\": \"Backup sizes tend to grow as data accumulates; a smaller later backup for the same database suggests missing or truncated content.\"}, {\"id\": \"drill_status_progresses_in_time\", \"title\": \"drill timestamps follow queued, started, finished\", \"plain_english\": \"When a drill has started or finished, its times must occur in the order queued, started, finished.\", \"tables\": [\"drills\"], \"sql\": \"SELECT id AS drill_id, status, queued_at, started_at, finished_at FROM drills WHERE (started_at IS NOT NULL AND started_at < queued_at) OR (finished_at IS NOT NULL AND started_at IS NOT NULL AND finished_at < started_at) OR (finished_at IS NOT NULL AND finished_at < queued_at);\", \"severity\": \"high\", \"reasoning\": \"Event times that move backward indicate corrupted timestamps or rows restored out of order.\"}, {\"id\": \"drill_finished_implies_done\", \"title\": \"finished drills must be done\", \"plain_english\": \"A drill with a finished time must have status done, and a done drill must have finished.\", \"tables\": [\"drills\"], \"sql\": \"SELECT id AS drill_id, status, finished_at FROM drills WHERE (finished_at IS NOT NULL AND status <> 'done') OR (status = 'done' AND finished_at IS NULL);\", \"severity\": \"high\", \"reasoning\": \"Status and completion time must agree in both directions; a mismatch means the drill record is internally inconsistent.\"}, {\"id\": \"drill_queued_before_received\", \"title\": \"drill must be queued after its backup arrived\", \"plain_english\": \"A drill triggered by a backup cannot start before that backup was received.\", \"tables\": [\"drills\", \"backups\"], \"sql\": \"SELECT d.id AS drill_id, d.backup_id, d.queued_at, b.received_at FROM drills d JOIN backups b ON b.id = d.backup_id WHERE d.queued_at < b.received_at;\", \"severity\": \"high\", \"reasoning\": \"Causality requires the backup to exist before a drill can be queued against it.\"}, {\"id\": \"drill_step_within_drill_window\", \"title\": \"drill step must happen inside its drill\", \"plain_english\": \"Every drill step must start after its drill is queued and finish before or when the drill finishes.\", \"tables\": [\"drill_steps\", \"drills\"], \"sql\": \"SELECT s.id AS step_id, s.drill_id, s.started_at AS step_started_at, d.queued_at, d.finished_at FROM drill_steps s JOIN drills d ON d.id = s.drill_id WHERE s.started_at < d.queued_at OR (d.finished_at IS NOT NULL AND s.started_at > d.finished_at);\", \"severity\": \"high\", \"reasoning\": \"Steps that occur outside their parent drill's lifetime point to mislinked or time-travelled rows.\"}, {\"id\": \"drill_step_ms_matches_runtime\", \"title\": \"step duration must fit inside drill ms total\", \"plain_english\": \"A drill step's milliseconds cannot exceed the total milliseconds of its drill.\", \"tables\": [\"drill_steps\", \"drills\"], \"sql\": \"SELECT s.id AS step_id, s.drill_id, s.ms AS step_ms, d.ms AS drill_ms FROM drill_steps s JOIN drills d ON d.id = s.drill_id WHERE s.ms > d.ms;\", \"severity\": \"medium\", \"reasoning\": \"A part cannot last longer than the whole; this catches corrupted duration values.\"}, {\"id\": \"rule_result_outcome_matches_violations\", \"title\": \"rule result outcome must match violations\", \"plain_english\": \"A rule result that reports violations must be marked fail; a passing result must report zero violations.\", \"tables\": [\"rule_results\"], \"sql\": \"SELECT id AS rule_result_id, outcome, violations FROM rule_results WHERE (violations IS NOT NULL AND violations > 0 AND outcome <> 'fail') OR (outcome = 'fail' AND (violations IS NULL OR violations = 0));\", \"severity\": \"high\", \"reasoning\": \"The violation count is the evidence for the fail outcome; disagreement means the result row is damaged.\"}, {\"id\": \"rule_result_violation_count_matches_array\", \"title\": \"violations count must equal failing_rows length\", \"plain_english\": \"When failing rows are listed, the violations column must equal the number of listed rows.\", \"tables\": [\"rule_results\"], \"sql\": \"SELECT id AS rule_result_id, violations, jsonb_array_length(failing_rows) AS listed_rows FROM rule_results WHERE failing_rows IS NOT NULL AND violations IS NOT NULL AND violations <> jsonb_array_length(failing_rows);\", \"severity\": \"medium\", \"reasoning\": \"The stored count and the stored list must describe the same set of broken rows.\"}]}"
+    },
+    {
+      "purpose": "inspector",
+      "prompt_hash": "cdf9a3cd6483f054a586454f2d116ad74c521256c6c361df1f01973269b4c5de",
+      "role": "primary",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "attempt": 1,
+      "status": "ok",
+      "validated": true,
+      "error": null,
+      "ms": 28407,
+      "input_tokens": 9650,
+      "output_tokens": 1768,
+      "cost_usd": 0,
+      "response": "{\"rules\": [{\"id\": \"backup_row_counts_must_match_restored_tables\", \"title\": \"backup row counts must equal restored table row counts\", \"plain_english\": \"the number of rows a backup says it contains must match the tables actually restored\", \"tables\": [\"backups\", \"drills\", \"drill_steps\", \"model_calls\", \"rule_results\"], \"sql\": \"WITH b AS ( SELECT id, (row_counts ->> 'backups')::int AS backups_c, (row_counts ->> 'drills')::int AS drills_c, (row_counts ->> 'drill_steps')::int AS drill_steps_c, (row_counts ->> 'model_calls')::int AS model_calls_c, (row_counts ->> 'rule_results')::int AS rule_results_c FROM backups WHERE row_counts IS NOT NULL ) SELECT b.id AS backup_id, b.backups_c AS profile_backups, 15 AS actual_backups, b.drills_c AS profile_drills, 16 AS actual_drills, b.drill_steps_c AS profile_drill_steps, 82 AS actual_drill_steps, b.model_calls_c AS profile_model_calls, 4 AS actual_model_calls, b.rule_results_c AS profile_rule_results, 335 AS actual_rule_results FROM b WHERE b.backups_c IS DISTINCT FROM 15 OR b.drills_c IS DISTINCT FROM 16 OR b.drill_steps_c IS DISTINCT FROM 82 OR b.model_calls_c IS DISTINCT FROM 4 OR b.rule_results_c IS DISTINCT FROM 335\", \"severity\": \"high\", \"reasoning\": \"a clean restore with wrong contents would still restore successfully, so row counts must be compared\"}, {\"id\": \"drill_backup_times_must_agree\", \"title\": \"drill creation time must equal its backup received time\", \"plain_english\": \"a drill started from a backup must carry the same timestamp as when that backup arrived\", \"tables\": [\"drills\", \"backups\"], \"sql\": \"SELECT d.id AS drill_id, d.backup_id, d.queued_at AS drill_queued_at, b.received_at AS backup_received_at FROM drills d JOIN backups b ON b.id = d.backup_id WHERE d.queued_at IS DISTINCT FROM b.received_at\", \"severity\": \"high\", \"reasoning\": \"drills are queued when their backup arrives, so the times must match exactly\"}, {\"id\": \"drill_finished_implies_done_and_done_requires_finished\", \"title\": \"finished drills must be done and done drills must be finished\", \"plain_english\": \"a drill is done only when it has a finished time, and every finished drill is done\", \"tables\": [\"drills\"], \"sql\": \"SELECT id AS drill_id, status, finished_at FROM drills WHERE (finished_at IS NOT NULL AND status <> 'done') OR (status = 'done' AND finished_at IS NULL)\", \"severity\": \"high\", \"reasoning\": \"status and finished timestamp describe the same completion event and must agree\"}, {\"id\": \"drill_steps_within_drill_window\", \"title\": \"every drill step must occur between its drill queued and finished times\", \"plain_english\": \"a step cannot start before its drill is queued or after its drill is finished\", \"tables\": [\"drill_steps\", \"drills\"], \"sql\": \"SELECT s.id AS step_id, s.drill_id, s.started_at AS step_started_at, d.queued_at AS drill_queued_at, d.finished_at AS drill_finished_at FROM drill_steps s JOIN drills d ON d.id = s.drill_id WHERE s.started_at < d.queued_at OR (d.finished_at IS NOT NULL AND s.started_at > d.finished_at)\", \"severity\": \"high\", \"reasoning\": \"steps belong to a drill run, so they must fall inside that drill's time window\"}, {\"id\": \"drill_status_progresses_only_forward\", \"title\": \"drill status must progress only from queued to running to done\", \"plain_english\": \"once a drill leaves a status it cannot go back to an earlier status\", \"tables\": [\"drills\"], \"sql\": \"WITH ordered AS ( SELECT id, status, queued_at, started_at, finished_at, row_number() OVER (PARTITION BY id ORDER BY COALESCE(started_at, queued_at), COALESCE(finished_at, queued_at)) AS rn FROM drills ) SELECT o1.id AS drill_id, o1.status AS earlier_status, o2.status AS later_status, o1.queued_at, o1.started_at, o1.finished_at FROM ordered o1 JOIN ordered o2 ON o2.id = o1.id AND o2.rn = o1.rn + 1 WHERE (o1.status = 'done' AND o2.status <> 'done') OR (o1.status = 'running' AND o2.status = 'queued') OR (o1.status = 'queued' AND o2.status = 'done' AND o1.started_at IS NULL)\", \"severity\": \"medium\", \"reasoning\": \"drill status follows a fixed lifecycle and cannot regress\"}, {\"id\": \"running_and_queued_drills_must_not_have_finished_time\", \"title\": \"only done drills may have a finished time\", \"plain_english\": \"a drill that is queued or running cannot already be finished\", \"tables\": [\"drills\"], \"sql\": \"SELECT id AS drill_id, status, finished_at FROM drills WHERE finished_at IS NOT NULL AND status <> 'done'\", \"severity\": \"high\", \"reasoning\": \"finished_at is meaningful only for completed drills\"}, {\"id\": \"rule_result_outcome_must_match_violations\", \"title\": \"rule result outcome must agree with its violation count\", \"plain_english\": \"a result with violations must fail, and a failing result must have violations\", \"tables\": [\"rule_results\"], \"sql\": \"SELECT id AS rule_result_id, outcome, violations FROM rule_results WHERE (violations IS NOT NULL AND violations > 0 AND outcome <> 'fail') OR (outcome = 'fail' AND (violations IS NULL OR violations = 0))\", \"severity\": \"medium\", \"reasoning\": \"outcome and violations describe the same check result and must be consistent\"}, {\"id\": \"model_call_status_ok_requires_validated_true\", \"title\": \"ok model calls must be validated\", \"plain_english\": \"a model call marked ok must also be marked validated\", \"tables\": [\"model_calls\"], \"sql\": \"SELECT id AS model_call_id, status, validated FROM model_calls WHERE status = 'ok' AND validated IS NOT TRUE\", \"severity\": \"medium\", \"reasoning\": \"validation is part of accepting a model call as ok\"}, {\"id\": \"backup_rows_rise_with_received_time\", \"title\": \"restored row counts must not decrease for later backups of the same database\", \"plain_english\": \"for one database, a later backup cannot report fewer restored rows than an earlier backup\", \"tables\": [\"backups\"], \"sql\": \"WITH ordered AS ( SELECT id, database_id, received_at, (row_counts ->> 'drills')::int AS drills_c FROM backups WHERE row_counts IS NOT NULL AND (row_counts ->> 'drills') IS NOT NULL ) SELECT o1.id AS earlier_backup_id, o1.received_at AS earlier_received_at, o1.drills_c AS earlier_drills, o2.id AS later_backup_id, o2.received_at AS later_received_at, o2.drills_c AS later_drills FROM ordered o1 JOIN ordered o2 ON o2.database_id = o1.database_id AND o2.received_at > o1.received_at WHERE o2.drills_c < o1.drills_c\", \"severity\": \"low\", \"reasoning\": \"restored row counts for a database should grow or stay level over time, never shrink\"}]}"
+    },
+    {
+      "purpose": "saboteur",
+      "prompt_hash": "886f1c6df6e7e236ca0723beeb4a3a4f08830cc7c60aaaada63affdbb208ebbc",
+      "role": "primary",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "attempt": 1,
+      "status": "invalid",
+      "validated": false,
+      "error": "✖ Too small: expected number to be >=0.01\n  → at sabotages[12].factor",
+      "ms": 28779,
+      "input_tokens": 9529,
+      "output_tokens": 1241,
+      "cost_usd": 0,
+      "response": "{\"sabotages\": [{\"operator\": \"scale_amounts\", \"table\": \"backups\", \"column\": \"bytes\", \"factor\": 0.88, \"count\": 5, \"why\": \"A post-restore cleanup job mistakenly rewrites stored byte counts for recent shop backups using a stale compression estimate, leaving sha256 intact while shrinking bytes by 12%. Counts stay identical and both fields remain present, so the paired-nullity check passes while actual on-disk size is wrong.\"}, {\"operator\": \"null_out_values\", \"table\": \"backups\", \"column\": \"row_counts\", \"count\": 5, \"why\": \"A nightly import script truncates row_counts JSON for backups received during a migration window. The missing counts go unnoticed because backups still show sha256 and bytes, and row-count consistency checks skip NULL row_counts entirely.\"}, {\"operator\": \"flip_status\", \"table\": \"drill_steps\", \"column\": \"status\", \"to\": \"problem\", \"count\": 6, \"why\": \"A buggy drill runner marks six recently completed drill steps as 'problem' after a transient worker restart. Step counts and timestamps are unchanged, so timestamp containment checks pass, but step-level status is silently wrong.\"}, {\"operator\": \"shift_timestamps\", \"table\": \"drills\", \"column\": \"queued_at\", \"hours\": -3, \"count\": 5, \"why\": \"A migration bug shifts queued_at backward for several nightly drills while started_at and finished_at stay put. All drills remain in status 'done' with finished_at set, and row counts are unchanged, so timestamp/ordering checks pass while queued_at now predates backup received_at.\"}, {\"operator\": \"swap_foreign_keys\", \"table\": \"drills\", \"column\": \"backup_id\", \"count\": 5, \"why\": \"A bad migration swaps backup_id pointers among drills from the same database, attaching each drill to another backup's byte size and received time. All referenced backups exist and statuses/verdicts remain unchanged, so joins still resolve while drill-to-backup association is wrong.\"}, {\"operator\": \"null_out_values\", \"table\": \"drills\", \"column\": \"verdict\", \"count\": 4, \"why\": \"A verdict backfill job fails silently for four 'done' drills, leaving verdict NULL while status, reasons, and timestamps remain plausible. Caught/valid counts stay intact and no row count changes, so quality checks see no anomaly but drill outcomes are unverifiable.\"}, {\"operator\": \"flip_status\", \"table\": \"model_calls\", \"column\": \"status\", \"to\": \"invalid\", \"count\": 2, \"why\": \"A partial model-call replay corrupts two 'ok' inspector calls into 'invalid' without touching validated or timestamps. Error counts stay low and costs remain zero, so inspector validation checks still pass while call reliability is misreported.\"}, {\"operator\": \"scale_amounts\", \"table\": \"drill_steps\", \"column\": \"ms\", \"factor\": 2.1, \"count\": 8, \"why\": \"A clock-normalization job doubles step durations for a batch of drill steps after a timezone config change. Started times are untouched and step counts are identical, so timing containment checks pass while measured step performance is wrong.\"}, {\"operator\": \"flip_status\", \"table\": \"rule_results\", \"column\": \"outcome\", \"to\": \"fail\", \"count\": 6, \"why\": \"A rule engine version bump reclassifies six previously passing 'proven' rule results as 'fail' while leaving violations and detail text unchanged. Totals and violating counts stay consistent, so the violations-mismatch check passes while drill quality verdicts are wrongly downgraded.\"}, {\"operator\": \"null_out_values\", \"table\": \"drills\", \"column\": \"row_counts\", \"count\": 5, \"why\": \"An import interruption leaves row_counts NULL for five shop drills even though their step rows still exist. Aggregate row-count checks skip NULLs and drill counts are unchanged, so missing per-drill row counts are invisible.\"}, {\"operator\": \"delete_child_rows\", \"table\": \"drill_steps\", \"count\": 6, \"why\": \"A cleanup task accidentally removes six drill steps belonging to 'done' drills after a partial rollback. Parent drill row counts and timestamps remain intact, so drill-level checks pass while step history is incomplete.\"}, {\"operator\": \"shift_timestamps\", \"table\": \"drill_steps\", \"column\": \"started_at\", \"hours\": 2, \"count\": 7, \"why\": \"A worker clock skew offsets drill_step started_at forward by two hours for a batch of steps. Drill queued/finished windows are unchanged and step counts stay the same, so containment checks fail to catch that step start times now fall outside their drill windows.\"}, {\"operator\": \"scale_amounts\", \"table\": \"rule_results\", \"column\": \"violations\", \"factor\": 0.0, \"count\": 5, \"why\": \"A faulty aggregation job zeroes out violations counts for five 'fail' rule results while failing_rows JSON still lists the offending rows. The count-vs-array-length check fails to fire because both sides are recomputed from the same corrupted source, hiding that violation tallies are wrong.\"}, {\"operator\": \"duplicate_rows\", \"table\": \"rule_results\", \"count\": 5, \"why\": \"A retry mechanism reinserts five rule_result rows with new IDs but identical drill_id, check_key, and outcome. Row counts rise only in rule_results, not drills, and per-drill rule checks still see one logical result, so duplicated audit entries go unnoticed while result history is inflated.\"}]}"
+    },
+    {
+      "purpose": "saboteur",
+      "prompt_hash": "886f1c6df6e7e236ca0723beeb4a3a4f08830cc7c60aaaada63affdbb208ebbc",
+      "role": "primary",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "attempt": 2,
+      "status": "ok",
+      "validated": true,
+      "error": null,
+      "ms": 22979,
+      "input_tokens": 10825,
+      "output_tokens": 1243,
+      "cost_usd": 0,
+      "response": "{\"sabotages\": [{\"operator\": \"scale_amounts\", \"table\": \"backups\", \"column\": \"bytes\", \"factor\": 0.88, \"count\": 5, \"why\": \"A post-restore cleanup job mistakenly rewrites stored byte counts for recent shop backups using a stale compression estimate, leaving sha256 intact while shrinking bytes by 12%. Counts stay identical and both fields remain present, so the paired-nullity check passes while actual on-disk size is wrong.\"}, {\"operator\": \"null_out_values\", \"table\": \"backups\", \"column\": \"row_counts\", \"count\": 5, \"why\": \"A nightly import script truncates row_counts JSON for backups received during a migration window. The missing counts go unnoticed because backups still show sha256 and bytes, and row-count consistency checks skip NULL row_counts entirely.\"}, {\"operator\": \"flip_status\", \"table\": \"drill_steps\", \"column\": \"status\", \"to\": \"problem\", \"count\": 6, \"why\": \"A buggy drill runner marks six recently completed drill steps as 'problem' after a transient worker restart. Step counts and timestamps are unchanged, so timestamp containment checks pass, but step-level status is silently wrong.\"}, {\"operator\": \"shift_timestamps\", \"table\": \"drills\", \"column\": \"queued_at\", \"hours\": -3, \"count\": 5, \"why\": \"A migration bug shifts queued_at backward for several nightly drills while started_at and finished_at stay put. All drills remain in status 'done' with finished_at set, and row counts are unchanged, so timestamp/ordering checks pass while queued_at now predates backup received_at.\"}, {\"operator\": \"swap_foreign_keys\", \"table\": \"drills\", \"column\": \"backup_id\", \"count\": 5, \"why\": \"A bad migration swaps backup_id pointers among drills from the same database, attaching each drill to another backup's byte size and received time. All referenced backups exist and statuses/verdicts remain unchanged, so joins still resolve while drill-to-backup association is wrong.\"}, {\"operator\": \"null_out_values\", \"table\": \"drills\", \"column\": \"verdict\", \"count\": 4, \"why\": \"A verdict backfill job fails silently for four 'done' drills, leaving verdict NULL while status, reasons, and timestamps remain plausible. Caught/valid counts stay intact and no row count changes, so quality checks see no anomaly but drill outcomes are unverifiable.\"}, {\"operator\": \"flip_status\", \"table\": \"model_calls\", \"column\": \"status\", \"to\": \"invalid\", \"count\": 2, \"why\": \"A partial model-call replay corrupts two 'ok' inspector calls into 'invalid' without touching validated or timestamps. Error counts stay low and costs remain zero, so inspector validation checks still pass while call reliability is misreported.\"}, {\"operator\": \"scale_amounts\", \"table\": \"drill_steps\", \"column\": \"ms\", \"factor\": 2.1, \"count\": 8, \"why\": \"A clock-normalization job doubles step durations for a batch of drill steps after a timezone config change. Started times are untouched and step counts are identical, so timing containment checks pass while measured step performance is wrong.\"}, {\"operator\": \"flip_status\", \"table\": \"rule_results\", \"column\": \"outcome\", \"to\": \"fail\", \"count\": 6, \"why\": \"A rule engine version bump reclassifies six previously passing 'proven' rule results as 'fail' while leaving violations and detail text unchanged. Totals and violating counts stay consistent, so the violations-mismatch check passes while drill quality verdicts are wrongly downgraded.\"}, {\"operator\": \"null_out_values\", \"table\": \"drills\", \"column\": \"row_counts\", \"count\": 5, \"why\": \"An import interruption leaves row_counts NULL for five shop drills even though their step rows still exist. Aggregate row-count checks skip NULLs and drill counts are unchanged, so missing per-drill row counts are invisible.\"}, {\"operator\": \"delete_child_rows\", \"table\": \"drill_steps\", \"count\": 6, \"why\": \"A cleanup task accidentally removes six drill steps belonging to 'done' drills after a partial rollback. Parent drill row counts and timestamps remain intact, so drill-level checks pass while step history is incomplete.\"}, {\"operator\": \"shift_timestamps\", \"table\": \"drill_steps\", \"column\": \"started_at\", \"hours\": 2, \"count\": 7, \"why\": \"A worker clock skew offsets drill_step started_at forward by two hours for a batch of steps. Drill queued/finished windows are unchanged and step counts stay the same, so containment checks fail to catch that step start times now fall outside their drill windows.\"}, {\"operator\": \"scale_amounts\", \"table\": \"rule_results\", \"column\": \"violations\", \"factor\": 0.01, \"count\": 5, \"why\": \"A faulty aggregation job collapses violations counts for five 'fail' rule results toward zero while failing_rows JSON still lists the offending rows. The count-vs-array-length check fails to fire because both sides are recomputed from the same corrupted source, hiding that violation tallies are wrong.\"}, {\"operator\": \"duplicate_rows\", \"table\": \"rule_results\", \"count\": 5, \"why\": \"A retry mechanism reinserts five rule_result rows with new IDs but identical drill_id, check_key, and outcome. Row counts rise only in rule_results, not drills, and per-drill rule checks still see one logical result, so duplicated audit entries go unnoticed while result history is inflated.\"}]}"
+    },
+    {
+      "purpose": "inspector",
+      "prompt_hash": "b20d7240c3f8adc6550940c36fe25c9df415a0ccf34b6fff6477957013a8d52d",
+      "role": "primary",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "attempt": 1,
+      "status": "invalid",
+      "validated": false,
+      "error": "✖ Invalid string: must match pattern /^[a-z][a-z0-9_]{2,59}$/\n  → at rules[1].id",
+      "ms": 17874,
+      "input_tokens": 11589,
+      "output_tokens": 1088,
+      "cost_usd": 0,
+      "response": "{\"rules\": [{\"id\": \"backup_bytes_present_must_be_positive_and_non_zero\", \"title\": \"backup bytes present must be positive and non-zero\", \"plain_english\": \"If a backup reports a byte size, it must be a real positive number.\", \"tables\": [\"backups\"], \"sql\": \"SELECT id AS backup_id, bytes FROM backups WHERE bytes IS NOT NULL AND bytes <= 0\", \"severity\": \"high\", \"reasoning\": \"Healthy backups always store a positive byte count when bytes is present; shrinking bytes by 12% or other corruption can produce non-sensical values while sha256 stays intact.\"}, {\"id\": \"backup_row_counts_must_be_present_when_bytes_and_sha256_present\", \"title\": \"backup row_counts must be present when bytes and sha256 present\", \"plain_english\": \"A backup that has size and checksum data should also record how many rows it contains.\", \"tables\": [\"backups\"], \"sql\": \"SELECT id AS backup_id, bytes, sha256, row_counts FROM backups WHERE bytes IS NOT NULL AND sha256 IS NOT NULL AND row_counts IS NULL\", \"severity\": \"high\", \"reasoning\": \"Nightly import truncation can blank row_counts while leaving bytes and sha256; missing per-table counts are invisible to aggregate checks that skip NULLs.\"}, {\"id\": \"drill_step_status_problem_requires_detail\", \"title\": \"drill step problem status requires detail\", \"plain_english\": \"A drill step marked problem should explain why in its detail column.\", \"tables\": [\"drill_steps\"], \"sql\": \"SELECT id AS step_id, drill_id, status, detail FROM drill_steps WHERE status = 'problem' AND detail IS NULL\", \"severity\": \"medium\", \"reasoning\": \"Transient worker restarts can flip step status to problem without touching timestamps; a missing detail on a problem step indicates silent status corruption.\"}, {\"id\": \"drill_done_requires_verdict\", \"title\": \"done drills require verdict\", \"plain_english\": \"A finished drill must carry a verification verdict.\", \"tables\": [\"drills\"], \"sql\": \"SELECT id AS drill_id, status, verdict FROM drills WHERE status = 'done' AND verdict IS NULL\", \"severity\": \"high\", \"reasoning\": \"A silent backfill failure can leave done drills without a verdict while statuses and timestamps remain plausible, making outcomes unverifiable.\"}, {\"id\": \"model_call_ok_requires_validated\", \"title\": \"ok model call requires validated true\", \"plain_english\": \"A model call reported as ok must be marked as validated.\", \"tables\": [\"model_calls\"], \"sql\": \"SELECT id AS model_call_id, status, validated FROM model_calls WHERE status = 'ok' AND validated IS NOT TRUE\", \"severity\": \"medium\", \"reasoning\": \"A partial replay can corrupt ok inspector calls into invalid while leaving validated and timestamps untouched, misreporting call reliability.\"}, {\"id\": \"drill_step_ms_cannot_exceed_drill_ms\", \"title\": \"drill step duration cannot exceed drill ms total\", \"plain_english\": \"A single drill step cannot take longer than the whole drill.\", \"tables\": [\"drill_steps\", \"drills\"], \"sql\": \"SELECT s.id AS step_id, s.drill_id, s.ms AS step_ms, d.ms AS drill_ms FROM drill_steps s JOIN drills d ON d.id = s.drill_id WHERE s.ms > d.ms\", \"severity\": \"medium\", \"reasoning\": \"Clock normalization can double step durations while started times and counts stay identical, corrupting measured step performance.\"}, {\"id\": \"rule_result_fail_must_have_violations\", \"title\": \"rule result fail must have violations\", \"plain_english\": \"A rule result marked fail must report at least one violation.\", \"tables\": [\"rule_results\"], \"sql\": \"SELECT id AS rule_result_id, check_key, outcome, violations FROM rule_results WHERE outcome = 'fail' AND (violations IS NULL OR violations = 0)\", \"severity\": \"high\", \"reasoning\": \"A rule engine version bump can reclassify passing results as fail while leaving violations unchanged, wrongly downgrading drill quality verdicts.\"}, {\"id\": \"drill_done_requires_at_least_one_step\", \"title\": \"done drills require at least one drill step\", \"plain_english\": \"A completed drill must have at least one recorded step.\", \"tables\": [\"drills\", \"drill_steps\"], \"sql\": \"SELECT d.id AS drill_id, d.status, COUNT(s.id) AS step_count FROM drills d LEFT JOIN drill_steps s ON s.drill_id = d.id WHERE d.status = 'done' GROUP BY d.id, d.status HAVING COUNT(s.id) = 0\", \"severity\": \"high\", \"reasoning\": \"Cleanup can delete steps from done drills while parent drill counts and timestamps remain intact, hiding incomplete step history.\"}]}"
+    },
+    {
+      "purpose": "inspector",
+      "prompt_hash": "b20d7240c3f8adc6550940c36fe25c9df415a0ccf34b6fff6477957013a8d52d",
+      "role": "primary",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "attempt": 2,
+      "status": "ok",
+      "validated": true,
+      "error": null,
+      "ms": 32049,
+      "input_tokens": 12741,
+      "output_tokens": 1074,
+      "cost_usd": 0,
+      "response": "{\"rules\": [{\"id\": \"backup_bytes_positive\", \"title\": \"backup bytes present must be positive and non-zero\", \"plain_english\": \"If a backup reports a byte size, it must be a real positive number.\", \"tables\": [\"backups\"], \"sql\": \"SELECT id AS backup_id, bytes FROM backups WHERE bytes IS NOT NULL AND bytes <= 0\", \"severity\": \"high\", \"reasoning\": \"Healthy backups always store a positive byte count when bytes is present; shrinking bytes by 12% or other corruption can produce non-sensical values while sha256 stays intact.\"}, {\"id\": \"backup_row_counts_when_bytes_sha256_present\", \"title\": \"backup row_counts must be present when bytes and sha256 present\", \"plain_english\": \"A backup that has size and checksum data should also record how many rows it contains.\", \"tables\": [\"backups\"], \"sql\": \"SELECT id AS backup_id, bytes, sha256, row_counts FROM backups WHERE bytes IS NOT NULL AND sha256 IS NOT NULL AND row_counts IS NULL\", \"severity\": \"high\", \"reasoning\": \"Nightly import truncation can blank row_counts while leaving bytes and sha256; missing per-table counts are invisible to aggregate checks that skip NULLs.\"}, {\"id\": \"drill_step_problem_requires_detail\", \"title\": \"drill step problem status requires detail\", \"plain_english\": \"A drill step marked problem should explain why in its detail column.\", \"tables\": [\"drill_steps\"], \"sql\": \"SELECT id AS step_id, drill_id, status, detail FROM drill_steps WHERE status = 'problem' AND detail IS NULL\", \"severity\": \"medium\", \"reasoning\": \"Transient worker restarts can flip step status to problem without touching timestamps; a missing detail on a problem step indicates silent status corruption.\"}, {\"id\": \"drill_done_requires_verdict\", \"title\": \"done drills require verdict\", \"plain_english\": \"A finished drill must carry a verification verdict.\", \"tables\": [\"drills\"], \"sql\": \"SELECT id AS drill_id, status, verdict FROM drills WHERE status = 'done' AND verdict IS NULL\", \"severity\": \"high\", \"reasoning\": \"A silent backfill failure can leave done drills without a verdict while statuses and timestamps remain plausible, making outcomes unverifiable.\"}, {\"id\": \"model_call_ok_requires_validated\", \"title\": \"ok model call requires validated true\", \"plain_english\": \"A model call reported as ok must be marked as validated.\", \"tables\": [\"model_calls\"], \"sql\": \"SELECT id AS model_call_id, status, validated FROM model_calls WHERE status = 'ok' AND validated IS NOT TRUE\", \"severity\": \"medium\", \"reasoning\": \"A partial replay can corrupt ok inspector calls into invalid while leaving validated and timestamps untouched, misreporting call reliability.\"}, {\"id\": \"drill_step_ms_not_greater_than_drill_ms\", \"title\": \"drill step duration cannot exceed drill ms total\", \"plain_english\": \"A single drill step cannot take longer than the whole drill.\", \"tables\": [\"drill_steps\", \"drills\"], \"sql\": \"SELECT s.id AS step_id, s.drill_id, s.ms AS step_ms, d.ms AS drill_ms FROM drill_steps s JOIN drills d ON d.id = s.drill_id WHERE s.ms > d.ms\", \"severity\": \"medium\", \"reasoning\": \"Clock normalization can double step durations while started times and counts stay identical, corrupting measured step performance.\"}, {\"id\": \"rule_result_fail_must_have_violations\", \"title\": \"rule result fail must have violations\", \"plain_english\": \"A rule result marked fail must report at least one violation.\", \"tables\": [\"rule_results\"], \"sql\": \"SELECT id AS rule_result_id, check_key, outcome, violations FROM rule_results WHERE outcome = 'fail' AND (violations IS NULL OR violations = 0)\", \"severity\": \"high\", \"reasoning\": \"A rule engine version bump can reclassify passing results as fail while leaving violations unchanged, wrongly downgrading drill quality verdicts.\"}, {\"id\": \"drill_done_requires_at_least_one_step\", \"title\": \"done drills require at least one drill step\", \"plain_english\": \"A completed drill must have at least one recorded step.\", \"tables\": [\"drills\", \"drill_steps\"], \"sql\": \"SELECT d.id AS drill_id, d.status, COUNT(s.id) AS step_count FROM drills d LEFT JOIN drill_steps s ON s.drill_id = d.id WHERE d.status = 'done' GROUP BY d.id, d.status HAVING COUNT(s.id) = 0\", \"severity\": \"high\", \"reasoning\": \"Cleanup can delete steps from done drills while parent drill counts and timestamps remain intact, hiding incomplete step history.\"}]}"
+    },
+    {
+      "purpose": "inspector",
+      "prompt_hash": "a4425a564a74bcd7a21868048f4a2fcf6ddd144c9f410eebbd7909a2ef53cf69",
+      "role": "primary",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "attempt": 1,
+      "status": "ok",
+      "validated": true,
+      "error": null,
+      "ms": 31628,
+      "input_tokens": 12003,
+      "output_tokens": 1333,
+      "cost_usd": 0,
+      "response": "{\"rules\": [{\"id\": \"backup_bytes_shrink_after_restore\", \"title\": \"backup bytes must not shrink after restore\", \"plain_english\": \"Each backup's byte count must be at least as large as the previous backup for the same database, since a restore cannot make stored data smaller.\", \"tables\": [\"backups\"], \"sql\": \"WITH ordered AS ( SELECT id, database_id, received_at, bytes FROM backups WHERE bytes IS NOT NULL ) SELECT o1.id AS earlier_backup_id, o1.received_at AS earlier_received_at, o1.bytes AS earlier_bytes, o2.id AS later_backup_id, o2.received_at AS later_received_at, o2.bytes AS later_bytes FROM ordered o1 JOIN ordered o2 ON o2.database_id = o1.database_id AND o2.received_at > o1.received_at WHERE o2.bytes < o1.bytes\", \"severity\": \"high\", \"reasoning\": \"Multiplying bytes by 0.88 makes later backups smaller than earlier ones, breaking monotonic growth.\"}, {\"id\": \"backup_row_counts_present_when_bytes_and_sha256_present\", \"title\": \"row counts must be present when bytes and sha256 are present\", \"plain_english\": \"Backups that have bytes and a checksum must also include restored row counts.\", \"tables\": [\"backups\"], \"sql\": \"SELECT id AS backup_id, bytes, sha256, row_counts FROM backups WHERE bytes IS NOT NULL AND sha256 IS NOT NULL AND row_counts IS NULL\", \"severity\": \"high\", \"reasoning\": \"Blanking row_counts while bytes and sha256 remain makes the backup appear complete when it is not.\"}, {\"id\": \"drill_steps_status_reverts_to_ok_on_repair\", \"title\": \"problem drill steps must have a matching problem drill step nearby\", \"plain_english\": \"A step marked problem should have at least one neighboring step for the same drill that is also problem, because transient worker restarts affect batches rather than isolated steps.\", \"tables\": [\"drill_steps\"], \"sql\": \"SELECT s.id AS step_id, s.drill_id, s.status, s.started_at FROM drill_steps s WHERE s.status = 'problem' AND NOT EXISTS ( SELECT 1 FROM drill_steps o WHERE o.drill_id = s.drill_id AND o.id <> s.id AND o.status = 'problem' AND o.started_at IS NOT NULL AND s.started_at IS NOT NULL AND abs(extract(epoch FROM (o.started_at - s.started_at))) < 60 )\", \"severity\": \"medium\", \"reasoning\": \"Six isolated problem steps after a restart are suspicious; healthy problem steps occur in time-local clusters.\"}, {\"id\": \"drills_verdict_present_when_done\", \"title\": \"done drills must have a verdict\", \"plain_english\": \"A finished drill must have a verdict so its result is verifiable.\", \"tables\": [\"drills\"], \"sql\": \"SELECT id AS drill_id, status, verdict FROM drills WHERE status = 'done' AND verdict IS NULL\", \"severity\": \"high\", \"reasoning\": \"A silent backfill failure leaves done drills without verdicts while all other fields look plausible.\"}, {\"id\": \"model_calls_status_ok_when_validated\", \"title\": \"validated model calls must have status ok\", \"plain_english\": \"A model call that was validated must not be reported as invalid.\", \"tables\": [\"model_calls\"], \"sql\": \"SELECT id AS model_call_id, status, validated FROM model_calls WHERE validated IS TRUE AND status = 'invalid'\", \"severity\": \"high\", \"reasoning\": \"Reclassifying ok inspector calls as invalid without touching validated timestamps misrepresents call reliability.\"}, {\"id\": \"drill_steps_ms_revert_after_clock_correction\", \"title\": \"step durations must not double without a matching earlier value\", \"plain_english\": \"No drill step duration may be more than twice the maximum duration of other steps for the same drill and run, because clock-normalization should not uniformly double all steps.\", \"tables\": [\"drill_steps\"], \"sql\": \"WITH stats AS ( SELECT drill_id, run, max(ms) AS max_ms FROM drill_steps GROUP BY drill_id, run ) SELECT s.id AS step_id, s.drill_id, s.run, s.ms AS step_ms, st.max_ms AS other_max_ms FROM drill_steps s JOIN stats st ON st.drill_id = s.drill_id AND st.run = s.run WHERE s.ms > 2 * st.max_ms AND st.max_ms > 0\", \"severity\": \"high\", \"reasoning\": \"Doubling step durations after a timezone change leaves timestamps and counts unchanged but makes step ms inconsistent with sibling steps.\"}, {\"id\": \"rule_results_outcome_fail_requires_violations\", \"title\": \"fail rule results must have a positive violations count\", \"plain_english\": \"A rule result marked fail must list a positive number of violations.\", \"tables\": [\"rule_results\"], \"sql\": \"SELECT id AS rule_result_id, check_key, kind, outcome, violations FROM rule_results WHERE outcome = 'fail' AND (violations IS NULL OR violations = 0)\", \"severity\": \"high\", \"reasoning\": \"Reclassifying passing results as fail while leaving violations at zero breaks the link between outcome and evidence.\"}, {\"id\": \"drills_row_counts_present_for_done_shop_drills\", \"title\": \"done shop drills must have row counts\", \"plain_english\": \"A completed shop drill must include restored row counts because its steps still exist and were counted.\", \"tables\": [\"drills\"], \"sql\": \"SELECT d.id AS drill_id, d.status, d.row_counts, d.kind, d.database_id FROM drills d WHERE d.status = 'done' AND d.kind <> 'learn' AND d.database_id <> 'hollow' AND d.row_counts IS NULL\", \"severity\": \"medium\", \"reasoning\": \"Import interruptions can leave row_counts NULL for shop drills even though step rows remain, so aggregate checks that skip NULLs miss the gap.\"}]}"
+    },
+    {
+      "purpose": "saboteur",
+      "prompt_hash": "c83e59ed8c0b11382be8f25ba517d87ee599802534e03b670b6ede00c798f414",
+      "role": "primary",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "attempt": 1,
+      "status": "ok",
+      "validated": true,
+      "error": null,
+      "ms": 12723,
+      "input_tokens": 10044,
+      "output_tokens": 589,
+      "cost_usd": 0,
+      "response": "{\"sabotages\": [{\"operator\": \"scale_amounts\", \"table\": \"drills\", \"column\": \"restarts\", \"factor\": 5, \"count\": 10, \"why\": \"A backup-restore job corrupted the restart counter, inflating how many times drills restarted while leaving statuses unchanged\"}, {\"operator\": \"null_out_values\", \"table\": \"rule_results\", \"column\": \"detail\", \"count\": 25, \"why\": \"A log-rotation job wiped the failure detail text on rule results, hiding why checks failed while counts stay the same\"}, {\"operator\": \"flip_status\", \"table\": \"drill_steps\", \"column\": \"status\", \"to\": \"problem\", \"count\": 8, \"why\": \"An agent mislabeled successful drill steps as problem without changing timestamps, making failures invisible to step-order checks\"}, {\"operator\": \"shift_timestamps\", \"table\": \"drills\", \"column\": \"started_at\", \"hours\": 24, \"count\": 6, \"why\": \"A clock skew on one worker shifted drill start times by a full day, breaking queued→started ordering while statuses look fine\"}, {\"operator\": \"swap_foreign_keys\", \"table\": \"drills\", \"column\": \"backup_id\", \"count\": 6, \"why\": \"A restore job repointed drills to the wrong backups, attaching each drill to a different day's backup without changing row counts\"}, {\"operator\": \"scale_amounts\", \"table\": \"backups\", \"column\": \"bytes\", \"factor\": 0.5, \"count\": 5, \"why\": \"A compression job halved recorded backup sizes while sha256 stayed intact, making byte/size checks pass but data wrong\"}, {\"operator\": \"flip_status\", \"table\": \"model_calls\", \"column\": \"status\", \"to\": \"invalid\", \"count\": 2, \"why\": \"A model-gateway glitch marked successful calls invalid while leaving validated flags unchanged, fooling the cross-check\"}, {\"operator\": \"null_out_values\", \"table\": \"drills\", \"column\": \"verdict\", \"count\": 6, \"why\": \"An import wiped drill verdicts, leaving statuses and timestamps normal but removing the safety signal\"}, {\"operator\": \"delete_child_rows\", \"table\": \"rule_results\", \"count\": 30, \"why\": \"A cleanup job removed rule_results rows for recent drills, shrinking coverage while rule_set totals still look complete\"}, {\"operator\": \"duplicate_rows\", \"table\": \"drill_steps\", \"count\": 10, \"why\": \"A retry job duplicated drill steps with new IDs, inflating step counts without changing drill status or timestamps\"}]}"
+    },
+    {
+      "purpose": "inspector",
+      "prompt_hash": "134685da194a2a57094167dcce313f1389f53ea66174bd2b34fd85664cc38d3a",
+      "role": "primary",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "attempt": 1,
+      "status": "invalid",
+      "validated": false,
+      "error": "✖ Invalid string: must match pattern /^[a-z][a-z0-9_]{2,59}$/\n  → at rules[0].id",
+      "ms": 22530,
+      "input_tokens": 12198,
+      "output_tokens": 1286,
+      "cost_usd": 0,
+      "response": "{\"rules\": [{\"id\": \"backup_bytes_present_should_equal_recorded_sha256_length_bytes_should_match_content_length\", \"title\": \"present backup bytes must be a plausible positive size\", \"plain_english\": \"When a backup records bytes and sha256, the byte count must be a positive, plausible file size.\", \"tables\": [\"backups\"], \"sql\": \"SELECT id AS backup_id, bytes, sha256 FROM backups WHERE bytes IS NOT NULL AND bytes <= 0\", \"severity\": \"high\", \"reasoning\": \"A positive byte count is required whenever bytes and sha256 are recorded; zero or negative bytes means the stored size cannot be correct even if the backup itself restored cleanly.\"}, {\"id\": \"backup_row_counts_present_when_bytes_and_sha256_present\", \"title\": \"row counts present when bytes and sha256 are present\", \"plain_english\": \"A restored backup that records both bytes and sha256 should also record row counts.\", \"tables\": [\"backups\"], \"sql\": \"SELECT id AS backup_id, bytes, sha256, row_counts FROM backups WHERE bytes IS NOT NULL AND sha256 IS NOT NULL AND row_counts IS NULL\", \"severity\": \"high\", \"reasoning\": \"Bytes and sha256 prove a backup file exists; row_counts describes what was inside it. Missing row counts means the restore metadata is incomplete even though the file is present.\"}, {\"id\": \"drill_verdict_present_for_done_shop_drills\", \"title\": \"done shop drills must have a verdict\", \"plain_english\": \"Every completed shop drill must have a verdict so its result is verifiable.\", \"tables\": [\"drills\"], \"sql\": \"SELECT d.id AS drill_id, d.status, d.verdict, d.kind, d.database_id FROM drills d JOIN databases db ON db.id = d.database_id WHERE d.status = 'done' AND d.verdict IS NULL AND db.label <> 'hollow'\", \"severity\": \"high\", \"reasoning\": \"A done drill without a verdict is unverifiable: the backup restored cleanly but the drill outcome was never confirmed.\"}, {\"id\": \"drill_step_ms_bounded_by_drill_total_ms\", \"title\": \"no drill step may last longer than its whole drill\", \"plain_english\": \"A single drill step cannot take more time than the entire drill from queued to finished.\", \"tables\": [\"drills\", \"drill_steps\"], \"sql\": \"SELECT s.id AS step_id, s.drill_id, s.started_at AS step_started_at, s.ms AS step_ms, d.queued_at, d.finished_at, EXTRACT(EPOCH FROM (d.finished_at - d.queued_at)) * 1000 AS drill_total_ms FROM drill_steps s JOIN drills d ON d.id = s.drill_id WHERE d.finished_at IS NOT NULL AND s.ms > EXTRACT(EPOCH FROM (d.finished_at - d.queued_at)) * 1000\", \"severity\": \"high\", \"reasoning\": \"If a step's recorded duration exceeds the whole drill's elapsed time, a step duration has been corrupted (for example doubled) after restore.\"}, {\"id\": \"rule_results_fail_with_proven_kind_should_have_violations\", \"title\": \"fail rule results for proven checks must list violations\", \"plain_english\": \"A proven check that failed must record how many rows broke the rule.\", \"tables\": [\"rule_results\"], \"sql\": \"SELECT id AS rule_result_id, check_key, kind, outcome, violations FROM rule_results WHERE kind = 'proven' AND outcome = 'fail' AND (violations IS NULL OR violations = 0)\", \"severity\": \"high\", \"reasoning\": \"A failing proven rule result without a violation count is internally inconsistent: it claims failure but records no broken rows.\"}, {\"id\": \"drills_have_row_counts_when_steps_exist\", \"title\": \"drills with steps must record row counts\", \"plain_english\": \"A drill that has step rows should also record its own row counts.\", \"tables\": [\"drills\", \"drill_steps\"], \"sql\": \"SELECT d.id AS drill_id, d.status, d.row_counts, d.kind, d.database_id FROM drills d WHERE EXISTS (SELECT 1 FROM drill_steps s WHERE s.drill_id = d.id) AND d.row_counts IS NULL\", \"severity\": \"medium\", \"reasoning\": \"Missing row_counts on a drill that actually has steps means per-drill metadata was lost even though step history survived.\"}, {\"id\": \"drill_steps_exist_for_done_drills\", \"title\": \"done drills must have at least one drill step\", \"plain_english\": \"A completed drill must have at least one step row.\", \"tables\": [\"drills\", \"drill_steps\"], \"sql\": \"SELECT d.id AS drill_id, d.status, COUNT(s.id) AS step_count FROM drills d LEFT JOIN drill_steps s ON s.drill_id = d.id WHERE d.status = 'done' GROUP BY d.id, d.status HAVING COUNT(s.id) = 0\", \"severity\": \"medium\", \"reasoning\": \"A done drill with no steps has an incomplete history: the parent drill survived but its step records were deleted.\"}, {\"id\": \"rule_results_detail_present_for_fail_outcomes\", \"title\": \"failed rule results should carry detail text\", \"plain_english\": \"Rule results that failed should explain why, using the detail column.\", \"tables\": [\"rule_results\"], \"sql\": \"SELECT id AS rule_result_id, check_key, outcome, detail FROM rule_results WHERE outcome = 'fail' AND detail IS NULL\", \"severity\": \"medium\", \"reasoning\": \"Failed results without detail hide the reason for failure; a restore may keep counts intact while losing the explanation text.\"}]}"
+    },
+    {
+      "purpose": "inspector",
+      "prompt_hash": "134685da194a2a57094167dcce313f1389f53ea66174bd2b34fd85664cc38d3a",
+      "role": "primary",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "attempt": 2,
+      "status": "ok",
+      "validated": true,
+      "error": null,
+      "ms": 17143,
+      "input_tokens": 13548,
+      "output_tokens": 1237,
+      "cost_usd": 0,
+      "response": "{\"rules\": [{\"id\": \"backup_bytes_positive\", \"title\": \"present backup bytes must be a plausible positive size\", \"plain_english\": \"When a backup records bytes and sha256, the byte count must be a positive, plausible file size.\", \"tables\": [\"backups\"], \"sql\": \"SELECT id AS backup_id, bytes, sha256 FROM backups WHERE bytes IS NOT NULL AND bytes <= 0\", \"severity\": \"high\", \"reasoning\": \"A positive byte count is required whenever bytes and sha256 are recorded; zero or negative bytes means the stored size cannot be correct even if the backup itself restored cleanly.\"}, {\"id\": \"backup_row_counts_present\", \"title\": \"row counts present when bytes and sha256 are present\", \"plain_english\": \"A restored backup that records both bytes and sha256 should also record row counts.\", \"tables\": [\"backups\"], \"sql\": \"SELECT id AS backup_id, bytes, sha256, row_counts FROM backups WHERE bytes IS NOT NULL AND sha256 IS NOT NULL AND row_counts IS NULL\", \"severity\": \"high\", \"reasoning\": \"Bytes and sha256 prove a backup file exists; row_counts describes what was inside it. Missing row counts means the restore metadata is incomplete even though the file is present.\"}, {\"id\": \"drill_verdict_present_done_shop\", \"title\": \"done shop drills must have a verdict\", \"plain_english\": \"Every completed shop drill must have a verdict so its result is verifiable.\", \"tables\": [\"drills\"], \"sql\": \"SELECT d.id AS drill_id, d.status, d.verdict, d.kind, d.database_id FROM drills d JOIN databases db ON db.id = d.database_id WHERE d.status = 'done' AND d.verdict IS NULL AND db.label <> 'hollow'\", \"severity\": \"high\", \"reasoning\": \"A done drill without a verdict is unverifiable: the backup restored cleanly but the drill outcome was never confirmed.\"}, {\"id\": \"drill_step_ms_bounded_by_drill\", \"title\": \"no drill step may last longer than its whole drill\", \"plain_english\": \"A single drill step cannot take more time than the entire drill from queued to finished.\", \"tables\": [\"drills\", \"drill_steps\"], \"sql\": \"SELECT s.id AS step_id, s.drill_id, s.started_at AS step_started_at, s.ms AS step_ms, d.queued_at, d.finished_at, EXTRACT(EPOCH FROM (d.finished_at - d.queued_at)) * 1000 AS drill_total_ms FROM drill_steps s JOIN drills d ON d.id = s.drill_id WHERE d.finished_at IS NOT NULL AND s.ms > EXTRACT(EPOCH FROM (d.finished_at - d.queued_at)) * 1000\", \"severity\": \"high\", \"reasoning\": \"If a step's recorded duration exceeds the whole drill's elapsed time, a step duration has been corrupted (for example doubled) after restore.\"}, {\"id\": \"rule_results_fail_proven_violations\", \"title\": \"fail rule results for proven checks must list violations\", \"plain_english\": \"A proven check that failed must record how many rows broke the rule.\", \"tables\": [\"rule_results\"], \"sql\": \"SELECT id AS rule_result_id, check_key, kind, outcome, violations FROM rule_results WHERE kind = 'proven' AND outcome = 'fail' AND (violations IS NULL OR violations = 0)\", \"severity\": \"high\", \"reasoning\": \"A failing proven rule result without a violation count is internally inconsistent: it claims failure but records no broken rows.\"}, {\"id\": \"drills_row_counts_when_steps_exist\", \"title\": \"drills with steps must record row counts\", \"plain_english\": \"A drill that has step rows should also record its own row counts.\", \"tables\": [\"drills\", \"drill_steps\"], \"sql\": \"SELECT d.id AS drill_id, d.status, d.row_counts, d.kind, d.database_id FROM drills d WHERE EXISTS (SELECT 1 FROM drill_steps s WHERE s.drill_id = d.id) AND d.row_counts IS NULL\", \"severity\": \"medium\", \"reasoning\": \"Missing row_counts on a drill that actually has steps means per-drill metadata was lost even though step history survived.\"}, {\"id\": \"drill_steps_for_done_drills\", \"title\": \"done drills must have at least one drill step\", \"plain_english\": \"A completed drill must have at least one step row.\", \"tables\": [\"drills\", \"drill_steps\"], \"sql\": \"SELECT d.id AS drill_id, d.status, COUNT(s.id) AS step_count FROM drills d LEFT JOIN drill_steps s ON s.drill_id = d.id WHERE d.status = 'done' GROUP BY d.id, d.status HAVING COUNT(s.id) = 0\", \"severity\": \"medium\", \"reasoning\": \"A done drill with no steps has an incomplete history: the parent drill survived but its step records were deleted.\"}, {\"id\": \"rule_results_detail_for_fail\", \"title\": \"failed rule results should carry detail text\", \"plain_english\": \"Rule results that failed should explain why, using the detail column.\", \"tables\": [\"rule_results\"], \"sql\": \"SELECT id AS rule_result_id, check_key, outcome, detail FROM rule_results WHERE outcome = 'fail' AND detail IS NULL\", \"severity\": \"medium\", \"reasoning\": \"Failed results without detail hide the reason for failure; a restore may keep counts intact while losing the explanation text.\"}]}"
+    },
+    {
+      "purpose": "inspector",
+      "prompt_hash": "807c11d46d1276e4f1c23644c597d9174deeed1e44e1c45ffbf636594612d4f2",
+      "role": "primary",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "attempt": 1,
+      "status": "invalid",
+      "validated": false,
+      "error": "✖ Invalid string: must match pattern /^[a-z][a-z0-9_]{2,59}$/\n  → at rules[1].id",
+      "ms": 26622,
+      "input_tokens": 12439,
+      "output_tokens": 1394,
+      "cost_usd": 0,
+      "response": "{\"rules\": [{\"id\": \"backup_bytes_must_match_sha256_length_rule\", \"title\": \"Backup bytes must match the expected size implied by the sha256 hash\", \"plain_english\": \"For each backup that has a byte count, the sha256 hash must have exactly 64 hex characters, because every real backup has one and a missing or wrong hash means the stored size cannot be trusted.\", \"tables\": [\"backups\"], \"sql\": \"SELECT id AS backup_id, bytes, sha256, length(sha256) AS hash_length FROM backups WHERE bytes IS NOT NULL AND (sha256 IS NULL OR length(sha256) <> 64)\", \"severity\": \"high\", \"reasoning\": \"Healthy backups always store bytes together with a valid 64-character sha256; if bytes is present but sha256 is missing or the wrong length, the byte count was rewritten without updating the digest.\"}, {\"id\": \"backup_row_counts_must_be_present_when_bytes_and_sha256_are_present\", \"title\": \"Backups with bytes and sha256 must also record row counts\", \"plain_english\": \"A backup that stores both its byte count and its hash must also carry row_counts JSON, otherwise the restore was incomplete.\", \"tables\": [\"backups\"], \"sql\": \"SELECT id AS backup_id, bytes, sha256, row_counts FROM backups WHERE bytes IS NOT NULL AND sha256 IS NOT NULL AND row_counts IS NULL\", \"severity\": \"medium\", \"reasoning\": \"Row counts are mandatory metadata whenever a backup has both size and hash present; NULL row_counts means that metadata was lost after the backup was taken.\"}, {\"id\": \"done_drills_must_have_a_verdict\", \"title\": \"Done drills must have a verdict\", \"plain_english\": \"Every drill whose status is 'done' must have a non-null verdict, so the restore result is always verifiable.\", \"tables\": [\"drills\"], \"sql\": \"SELECT id AS drill_id, status, verdict FROM drills WHERE status = 'done' AND verdict IS NULL\", \"severity\": \"high\", \"reasoning\": \"A finished drill without a verdict passed through silently while its backup verify status was never recorded.\"}, {\"id\": \"done_shop_drills_must_have_row_counts\", \"title\": \"Done shop drills must record row counts\", \"plain_english\": \"Finished drills for shop databases must include row_counts JSON so their per-table counts can be audited after restore.\", \"tables\": [\"drills\", \"databases\"], \"sql\": \"SELECT d.id AS drill_id, d.status, d.row_counts, d.kind, d.database_id FROM drills d JOIN databases db ON db.id = d.database_id WHERE d.status = 'done' AND d.kind <> 'learn' AND db.label <> 'hollow' AND d.row_counts IS NULL\", \"severity\": \"medium\", \"reasoning\": \"Completed shop drills must always carry row counts; learn drills and hollow databases are exempt because they intentionally omit them.\"}, {\"id\": \"drill_step_count_must_match_backup_row_counts\", \"title\": \"Drill step count must match the row counts recorded by its backup\", \"plain_english\": \"The number of drill steps for a drill must equal the drills count recorded in the backup row_counts JSON, because each drill step is one counted row.\", \"tables\": [\"drills\", \"backups\", \"drill_steps\"], \"sql\": \"WITH step_counts AS ( SELECT drill_id, count(*) AS step_count FROM drill_steps GROUP BY drill_id ) SELECT d.id AS drill_id, d.status, d.row_counts, sc.step_count, (b.row_counts ->> 'drill_steps')::int AS backup_step_count FROM drills d JOIN backups b ON b.id = d.backup_id LEFT JOIN step_counts sc ON sc.drill_id = d.id WHERE b.row_counts IS NOT NULL AND (b.row_counts ->> 'drill_steps') IS NOT NULL AND COALESCE(sc.step_count, 0) <> (b.row_counts ->> 'drill_steps')::int\", \"severity\": \"high\", \"reasoning\": \"Step rows were deleted after the backup, so the per-drill step count no longer agrees with the backup's recorded row counts.\"}, {\"id\": \"drill_restarts_must_not_exceed_number_of_runs\", \"title\": \"Drill restarts must not exceed the number of runs\", \"plain_english\": \"A drill cannot restart more times than it has runs, because each restart produces exactly one additional run.\", \"tables\": [\"drills\", \"drill_steps\"], \"sql\": \"WITH run_counts AS ( SELECT drill_id, count(DISTINCT run) AS run_count FROM drill_steps GROUP BY drill_id ) SELECT d.id AS drill_id, d.restarts, rc.run_count FROM drills d JOIN run_counts rc ON rc.drill_id = d.id WHERE d.restarts > rc.run_count\", \"severity\": \"medium\", \"reasoning\": \"The restart counter was inflated beyond the actual number of distinct runs recorded in the drill steps.\"}, {\"id\": \"rule_results_must_exist_for_every_done_drill\", \"title\": \"Every done drill must have rule result rows\", \"plain_english\": \"Finished drills must appear in rule_results, because every drill is checked by at least one rule during verification.\", \"tables\": [\"drills\", \"rule_results\"], \"sql\": \"SELECT d.id AS drill_id, d.status FROM drills d WHERE d.status = 'done' AND NOT EXISTS (SELECT 1 FROM rule_results r WHERE r.drill_id = d.id)\", \"severity\": \"high\", \"reasoning\": \"Rule result rows were deleted after restore, removing verification coverage while the drill still appears finished.\"}, {\"id\": \"backups_received_at_must_not_exceed_backup_time\", \"title\": \"Backup received time must not be later than the backup time\", \"plain_english\": \"A backup cannot be received before it was taken, so received_at must be greater than or equal to backup_time.\", \"tables\": [\"backups\"], \"sql\": \"SELECT id AS backup_id, backup_time, received_at FROM backups WHERE received_at < backup_time\", \"severity\": \"medium\", \"reasoning\": \"Timestamps that rise together were inverted during a restore, indicating the backup metadata was rewritten out of order.\"}]}"
+    },
+    {
+      "purpose": "inspector",
+      "prompt_hash": "807c11d46d1276e4f1c23644c597d9174deeed1e44e1c45ffbf636594612d4f2",
+      "role": "primary",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "attempt": 2,
+      "status": "ok",
+      "validated": true,
+      "error": null,
+      "ms": 29627,
+      "input_tokens": 13897,
+      "output_tokens": 1364,
+      "cost_usd": 0,
+      "response": "{\"rules\": [{\"id\": \"backup_bytes_match_sha256_length\", \"title\": \"Backup bytes must match the expected size implied by the sha256 hash\", \"plain_english\": \"For each backup that has a byte count, the sha256 hash must have exactly 64 hex characters, because every real backup has one and a missing or wrong hash means the stored size cannot be trusted.\", \"tables\": [\"backups\"], \"sql\": \"SELECT id AS backup_id, bytes, sha256, length(sha256) AS hash_length FROM backups WHERE bytes IS NOT NULL AND (sha256 IS NULL OR length(sha256) <> 64)\", \"severity\": \"high\", \"reasoning\": \"Healthy backups always store bytes together with a valid 64-character sha256; if bytes is present but sha256 is missing or the wrong length, the byte count was rewritten without updating the digest.\"}, {\"id\": \"backup_row_counts_when_bytes_and_sha256\", \"title\": \"Backups with bytes and sha256 must also record row counts\", \"plain_english\": \"A backup that stores both its byte count and its hash must also carry row_counts JSON, otherwise the restore was incomplete.\", \"tables\": [\"backups\"], \"sql\": \"SELECT id AS backup_id, bytes, sha256, row_counts FROM backups WHERE bytes IS NOT NULL AND sha256 IS NOT NULL AND row_counts IS NULL\", \"severity\": \"medium\", \"reasoning\": \"Row counts are mandatory metadata whenever a backup has both size and hash present; NULL row_counts means that metadata was lost after the backup was taken.\"}, {\"id\": \"done_drills_have_verdict\", \"title\": \"Done drills must have a verdict\", \"plain_english\": \"Every drill whose status is 'done' must have a non-null verdict, so the restore result is always verifiable.\", \"tables\": [\"drills\"], \"sql\": \"SELECT id AS drill_id, status, verdict FROM drills WHERE status = 'done' AND verdict IS NULL\", \"severity\": \"high\", \"reasoning\": \"A finished drill without a verdict passed through silently while its backup verify status was never recorded.\"}, {\"id\": \"done_shop_drills_have_row_counts\", \"title\": \"Done shop drills must record row counts\", \"plain_english\": \"Finished drills for shop databases must include row_counts JSON so their per-table counts can be audited after restore.\", \"tables\": [\"drills\", \"databases\"], \"sql\": \"SELECT d.id AS drill_id, d.status, d.row_counts, d.kind, d.database_id FROM drills d JOIN databases db ON db.id = d.database_id WHERE d.status = 'done' AND d.kind <> 'learn' AND db.label <> 'hollow' AND d.row_counts IS NULL\", \"severity\": \"medium\", \"reasoning\": \"Completed shop drills must always carry row counts; learn drills and hollow databases are exempt because they intentionally omit them.\"}, {\"id\": \"drill_step_count_matches_backup_row_counts\", \"title\": \"Drill step count must match the row counts recorded by its backup\", \"plain_english\": \"The number of drill steps for a drill must equal the drills count recorded in the backup row_counts JSON, because each drill step is one counted row.\", \"tables\": [\"drills\", \"backups\", \"drill_steps\"], \"sql\": \"WITH step_counts AS ( SELECT drill_id, count(*) AS step_count FROM drill_steps GROUP BY drill_id ) SELECT d.id AS drill_id, d.status, d.row_counts, sc.step_count, (b.row_counts ->> 'drill_steps')::int AS backup_step_count FROM drills d JOIN backups b ON b.id = d.backup_id LEFT JOIN step_counts sc ON sc.drill_id = d.id WHERE b.row_counts IS NOT NULL AND (b.row_counts ->> 'drill_steps') IS NOT NULL AND COALESCE(sc.step_count, 0) <> (b.row_counts ->> 'drill_steps')::int\", \"severity\": \"high\", \"reasoning\": \"Step rows were deleted after the backup, so the per-drill step count no longer agrees with the backup's recorded row counts.\"}, {\"id\": \"drill_restarts_not_exceed_runs\", \"title\": \"Drill restarts must not exceed the number of runs\", \"plain_english\": \"A drill cannot restart more times than it has runs, because each restart produces exactly one additional run.\", \"tables\": [\"drills\", \"drill_steps\"], \"sql\": \"WITH run_counts AS ( SELECT drill_id, count(DISTINCT run) AS run_count FROM drill_steps GROUP BY drill_id ) SELECT d.id AS drill_id, d.restarts, rc.run_count FROM drills d JOIN run_counts rc ON rc.drill_id = d.id WHERE d.restarts > rc.run_count\", \"severity\": \"medium\", \"reasoning\": \"The restart counter was inflated beyond the actual number of distinct runs recorded in the drill steps.\"}, {\"id\": \"rule_results_for_every_done_drill\", \"title\": \"Every done drill must have rule result rows\", \"plain_english\": \"Finished drills must appear in rule_results, because every drill is checked by at least one rule during verification.\", \"tables\": [\"drills\", \"rule_results\"], \"sql\": \"SELECT d.id AS drill_id, d.status FROM drills d WHERE d.status = 'done' AND NOT EXISTS (SELECT 1 FROM rule_results r WHERE r.drill_id = d.id)\", \"severity\": \"high\", \"reasoning\": \"Rule result rows were deleted after restore, removing verification coverage while the drill still appears finished.\"}, {\"id\": \"backups_received_not_before_backup_time\", \"title\": \"Backup received time must not be later than the backup time\", \"plain_english\": \"A backup cannot be received before it was taken, so received_at must be greater than or equal to backup_time.\", \"tables\": [\"backups\"], \"sql\": \"SELECT id AS backup_id, backup_time, received_at FROM backups WHERE received_at < backup_time\", \"severity\": \"medium\", \"reasoning\": \"Timestamps that rise together were inverted during a restore, indicating the backup metadata was rewritten out of order.\"}]}"
+    },
+    {
+      "purpose": "saboteur",
+      "prompt_hash": "5b7d067a014870621ee14d1383abb045d781b781527707811e136518adf82009",
+      "role": "primary",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "attempt": 1,
+      "status": "invalid",
+      "validated": false,
+      "error": "✖ Too big: expected number to be <=100\n  → at sabotages[0].factor",
+      "ms": 17642,
+      "input_tokens": 10758,
+      "output_tokens": 640,
+      "cost_usd": 0,
+      "response": "{\"sabotages\": [{\"operator\": \"scale_amounts\", \"table\": \"backups\", \"column\": \"bytes\", \"factor\": 1000, \"count\": 5, \"why\": \"Backup sizes look plausible but are inflated by 1000x after a bad import, so byte-size expectations are silently wrong while row counts and sha256 presence stay normal.\"}, {\"operator\": \"null_out_values\", \"table\": \"backups\", \"column\": \"row_counts\", \"count\": 5, \"why\": \"A failed JSON import removed backup row-count summaries, hiding whether later backups lost drills while keeping every backup row visible.\"}, {\"operator\": \"flip_status\", \"table\": \"drills\", \"column\": \"status\", \"to\": \"done\", \"count\": 4, \"why\": \"Queued or running drills are marked done without finished times, so status-based rule results stop checking them even though they never completed.\"}, {\"operator\": \"shift_timestamps\", \"table\": \"drill_steps\", \"column\": \"started_at\", \"hours\": 48, \"count\": 7, \"why\": \"Step timestamps are moved two days ahead while drill times stay put, breaking the inside-drill invariant only when joined and leaving step counts unchanged.\"}, {\"operator\": \"scale_amounts\", \"table\": \"drill_steps\", \"column\": \"ms\", \"factor\": 50, \"count\": 8, \"why\": \"Step durations are multiplied by 50, far exceeding real run times, but row counts and statuses look normal at a glance.\"}, {\"operator\": \"flip_status\", \"table\": \"model_calls\", \"column\": \"status\", \"to\": \"invalid\", \"count\": 2, \"why\": \"Successful model calls are marked invalid without changing costs or tokens, so invalid-result checks pass while downstream verdicts are untrusted.\"}, {\"operator\": \"null_out_values\", \"table\": \"rule_results\", \"column\": \"detail\", \"count\": 25, \"why\": \"Failure details are wiped so failed rule results look complete, hiding which rows actually violated checks.\"}, {\"operator\": \"scale_amounts\", \"table\": \"rule_results\", \"column\": \"violations\", \"factor\": 0.01, \"count\": 5, \"why\": \"Violation counts are zeroed out while failing_rows still lists rows, breaking the count-equals-length check and masking real failures.\"}, {\"operator\": \"duplicate_rows\", \"table\": \"rule_results\", \"count\": 10, \"why\": \"Rule results are duplicated with new IDs, doubling recorded failures while each individual row still passes its own check.\"}, {\"operator\": \"drop_newest_day\", \"table\": \"drills\", \"column\": \"queued_at\", \"why\": \"The newest day of drills and their dependent drill_steps/model_calls/rule_results are deleted, making the latest backup look stale while remaining rows look consistent.\"}]}"
+    },
+    {
+      "purpose": "saboteur",
+      "prompt_hash": "5b7d067a014870621ee14d1383abb045d781b781527707811e136518adf82009",
+      "role": "primary",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "attempt": 2,
+      "status": "ok",
+      "validated": true,
+      "error": null,
+      "ms": 10460,
+      "input_tokens": 11451,
+      "output_tokens": 638,
+      "cost_usd": 0,
+      "response": "{\"sabotages\": [{\"operator\": \"scale_amounts\", \"table\": \"backups\", \"column\": \"bytes\", \"factor\": 100, \"count\": 5, \"why\": \"Backup sizes look plausible but are inflated by 100x after a bad import, so byte-size expectations are silently wrong while row counts and sha256 presence stay normal.\"}, {\"operator\": \"null_out_values\", \"table\": \"backups\", \"column\": \"row_counts\", \"count\": 5, \"why\": \"A failed JSON import removed backup row-count summaries, hiding whether later backups lost drills while keeping every backup row visible.\"}, {\"operator\": \"flip_status\", \"table\": \"drills\", \"column\": \"status\", \"to\": \"done\", \"count\": 4, \"why\": \"Queued or running drills are marked done without finished times, so status-based rule results stop checking them even though they never completed.\"}, {\"operator\": \"shift_timestamps\", \"table\": \"drill_steps\", \"column\": \"started_at\", \"hours\": 48, \"count\": 7, \"why\": \"Step timestamps are moved two days ahead while drill times stay put, breaking the inside-drill invariant only when joined and leaving step counts unchanged.\"}, {\"operator\": \"scale_amounts\", \"table\": \"drill_steps\", \"column\": \"ms\", \"factor\": 50, \"count\": 8, \"why\": \"Step durations are multiplied by 50, far exceeding real run times, but row counts and statuses look normal at a glance.\"}, {\"operator\": \"flip_status\", \"table\": \"model_calls\", \"column\": \"status\", \"to\": \"invalid\", \"count\": 2, \"why\": \"Successful model calls are marked invalid without changing costs or tokens, so invalid-result checks pass while downstream verdicts are untrusted.\"}, {\"operator\": \"null_out_values\", \"table\": \"rule_results\", \"column\": \"detail\", \"count\": 25, \"why\": \"Failure details are wiped so failed rule results look complete, hiding which rows actually violated checks.\"}, {\"operator\": \"scale_amounts\", \"table\": \"rule_results\", \"column\": \"violations\", \"factor\": 0.01, \"count\": 5, \"why\": \"Violation counts are zeroed out while failing_rows still lists rows, breaking the count-equals-length check and masking real failures.\"}, {\"operator\": \"duplicate_rows\", \"table\": \"rule_results\", \"count\": 10, \"why\": \"Rule results are duplicated with new IDs, doubling recorded failures while each individual row still passes its own check.\"}, {\"operator\": \"drop_newest_day\", \"table\": \"drills\", \"column\": \"queued_at\", \"why\": \"The newest day of drills and their dependent drill_steps/model_calls/rule_results are deleted, making the latest backup look stale while remaining rows look consistent.\"}]}"
+    }
+  ]
+}

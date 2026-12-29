@@ -5,16 +5,18 @@ import { quoteIdent as q, withClient } from "../pg/scratch.ts";
 import { isNumeric, isTemporal, type ForeignKey, type Profile } from "./profile.ts";
 
 /** The Saboteur can only fill in these forms. Code turns them into SQL, so a model never writes an UPDATE. */
-const count = z.number().int().min(1).max(500);
+/** Sizes outside the allowed range are pulled to its edge. The edge is always a safe value. */
+const clamp = (lo: number, hi: number) => z.number().transform((n) => Math.min(hi, Math.max(lo, n)));
+const count = z.number().transform((n) => Math.min(500, Math.max(1, Math.round(n))));
 const table = z.string().min(1).max(63);
 const column = z.string().min(1).max(63);
 const why = z.string().max(400).default("");
 
 export const sabotageSchema = z.discriminatedUnion("operator", [
-  z.object({ operator: z.literal("swap_foreign_keys"), table, column, count: count.min(2), why }),
+  z.object({ operator: z.literal("swap_foreign_keys"), table, column, count, why }),
   z.object({ operator: z.literal("delete_child_rows"), table, count, why }),
-  z.object({ operator: z.literal("scale_amounts"), table, column, factor: z.number().min(0.01).max(100), count, why }),
-  z.object({ operator: z.literal("shift_timestamps"), table, column, hours: z.number().min(-87_600).max(87_600), count, why }),
+  z.object({ operator: z.literal("scale_amounts"), table, column, factor: clamp(0.01, 100), count, why }),
+  z.object({ operator: z.literal("shift_timestamps"), table, column, hours: clamp(-87_600, 87_600), count, why }),
   z.object({ operator: z.literal("flip_status"), table, column, to: z.string().min(1).max(40), count, why }),
   z.object({ operator: z.literal("duplicate_rows"), table, count, why }),
   z.object({ operator: z.literal("null_out_values"), table, column, count, why }),

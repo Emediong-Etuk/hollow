@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
-      HOLLOW_URL: ${{ vars.HOLLOW_URL }}
+      HOLLOW_URL: https://hollow-tndz.onrender.com
       NIGHTLY_TOKEN: ${{ secrets.NIGHTLY_TOKEN }}
       TRIGGER: ${{ github.event_name == 'schedule' && 'nightly' || 'manual' }}
       KEY: run-${{ github.run_id }}-${{ github.run_attempt }}
@@ -43,7 +43,7 @@ jobs:
           PGHOST: ${{ secrets.STATE_DB_HOST }}
           PGPASSWORD: ${{ secrets.BACKUP_ROLE_PASSWORD }}
           PGUSER: hollow_backup
-          PGDATABASE: hollow
+          PGDATABASE: hollow_u4bb # Render added the suffix.
           PGSSLMODE: require
         run: |
           mkdir -p .work
