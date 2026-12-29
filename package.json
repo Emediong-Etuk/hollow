@@ -15,6 +15,7 @@
     "shop:dump": "node --disable-warning=ExperimentalWarning src/cli/shop-dump.ts",
     "learn": "node --disable-warning=ExperimentalWarning src/cli/learn.ts",
     "drill": "node --disable-warning=ExperimentalWarning src/cli/drill.ts",
+    "eval": "node --disable-warning=ExperimentalWarning eval/run.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

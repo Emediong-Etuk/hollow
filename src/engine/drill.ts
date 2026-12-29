@@ -29,6 +29,8 @@ export interface DrillReport extends VerdictResult {
   checks: CheckOutcome[];
   rule_results: RuleResult[];
   row_counts: Record<string, number> | null;
+  /** Time spent counting rows, which only the simple row-count check needs. */
+  count_ms: number;
 }
 export interface DrillOptions {
   file: string;
@@ -52,6 +54,7 @@ export async function runDrill(o: DrillOptions): Promise<DrillReport> {
   let roles: string[] = [];
   let ruleResults: RuleResult[] = [];
   let rowCounts: Record<string, number> | null = null;
+  let countMs = 0;
 
   const step = async (name: StepName, fn: () => Promise<Pick<Step, "status" | "summary" | "detail">>) => {
     const t0 = performance.now();
@@ -124,7 +127,9 @@ export async function runDrill(o: DrillOptions): Promise<DrillReport> {
               v.checks.push({ id: rule.id, title: rule.title, kind: rule.proven ? "proven" : "unproven", outcome: r.outcome, ...(detail ? { detail } : {}) });
             }
           });
+          const t0 = performance.now();
           rowCounts = await withClient(db, "hollow_check", (c) => countRows(c, expectations.tables)).catch(() => null);
+          countMs = Math.round(performance.now() - t0);
           const failed = v.checks.filter((c) => c.outcome === "fail").length;
           return { status: failed ? "problem" : "ok", summary: `${v.checks.length} checks ran, ${failed} failed` };
         });
@@ -146,7 +151,7 @@ export async function runDrill(o: DrillOptions): Promise<DrillReport> {
 
   return {
     ...result, database: o.ruleSet.database, rule_set: { version: o.ruleSet.version, sha256: o.ruleSet.sha256 }, file, backup_time: o.backupTime.toISOString(),
-    started_at: started.toISOString(), ms: Date.now() - started.getTime(), steps, repairs, checks: v.checks, rule_results: ruleResults, row_counts: rowCounts,
+    started_at: started.toISOString(), ms: Date.now() - started.getTime(), steps, repairs, checks: v.checks, rule_results: ruleResults, row_counts: rowCounts, count_ms: countMs,
   };
 }
 
