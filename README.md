@@ -9,7 +9,7 @@ It finds two different problems:
 
 Other tools already test restores, and some count rows afterwards. Hollow's claim is narrower: its checks are written for your data, and each one has to catch deliberate damage before it counts.
 
-**Status: in progress.** The server is live at <https://hollow-tndz.onrender.com>, with an API but no website yet. The nightly workflow is written but has not run. The evaluation is not built yet.
+**Status: in progress.** The server is live at <https://hollow-tndz.onrender.com>, with an API but no website yet. The nightly workflow has run once, [started by hand](https://github.com/Emediong-Etuk/hollow/actions/runs/52567254270): the sample shop was SAFE, and Hollow's own database was COULD NOT VERIFY because it has no rules yet. The first evaluation is [below](#evaluation).
 
 It runs on free plans: the first visit after a quiet spell takes about a minute, and the state database expires on 28 January 2027.
 
@@ -45,7 +45,25 @@ The second run made the rules in use. They were then [tested on 12 more healthy 
 
 **Memory and speed:** the container peaked at 172 MiB while running two drills under a 512 MB and 0.1 CPU limit. The drills took 9 and 15 seconds.
 
-The independent evaluation on unseen backups: not measured yet.
+### Evaluation
+
+30 shop backups that were never used for learning: 20 damaged and 10 healthy. The rules, backups, scoring code and file hashes were [committed](eval/manifest.json) before the first scored run. No model is called. Repeat it with `npm run eval`.
+
+| | Hollow | Row-count check |
+|---|---|---|
+| Damaged backups caught | 14 of 20 | 4 of 20 |
+| ...of a kind the Saboteur cannot choose | 9 of 10 | 4 of 10 |
+| False alarms on healthy backups | 0 of 10 | 0 of 10 |
+| COULD NOT VERIFY | 2 | 0 |
+| Median / slowest time | 0.16 s / 0.26 s | 0.12 s / 0.14 s |
+
+[Raw results](eval/results/set-1-2026-12-29T16-49-22-149Z.json). Times are from the build machine. The free server is much slower.
+
+**What Hollow got wrong.** It said SAFE for four damaged backups: 30 deleted payments, 25 blanked shipping dates, a missing newest day of orders, and 50 garbled customer names. It said COULD NOT VERIFY for two more: shipping times moved back three days, and delivered orders set back to paid. Those two do not count as caught.
+
+**The row-count check** passes if the restore worked and every table has the number of rows recorded when the backup was made. Damage that happened before the backup is already in those recorded numbers, so this check cannot see it. For the old file we compared against that night's real counts, which helps it.
+
+**Limits of this test.** The same project wrote the damage and the checks, the shop is generated, and 30 backups is a small set. Commit `ec4b628` says it contains the backups, but they were added in the next commit, `922ee58`, still before any scoring.
 
 ## Known limits
 

@@ -1,0 +1,778 @@
+{
+  "run_at": "2026-12-29T16:49:22.149Z",
+  "set": 1,
+  "commit": "922ee588332fd5f96a0eaad33873a076e45d797e",
+  "uncommitted_changes": false,
+  "machine": "4 x Intel(R) Xeon(R) Processor @ 2.30GHz, Node v22.24.0",
+  "rule_set": {
+    "version": 3,
+    "sha256": "edbe87ca9347e471eb93b5993e45521e874f68cdcbc1590e3a87f876cebecb1e"
+  },
+  "hollow": {
+    "caught": 14,
+    "damaged": 20,
+    "caught_not_in_saboteur_list": 9,
+    "not_in_saboteur_list": 10,
+    "false_alarms": 0,
+    "healthy": 10,
+    "could_not_verify": 2,
+    "could_not_verify_on_healthy": 0,
+    "median_ms": 163.5,
+    "slowest_ms": 255
+  },
+  "row_count": {
+    "caught": 4,
+    "damaged": 20,
+    "caught_not_in_saboteur_list": 4,
+    "not_in_saboteur_list": 10,
+    "false_alarms": 0,
+    "healthy": 10,
+    "could_not_verify": 0,
+    "could_not_verify_on_healthy": 0,
+    "median_ms": 116,
+    "slowest_ms": 138
+  },
+  "cases": [
+    {
+      "id": "case-01",
+      "title": "25 payments attached to the wrong orders",
+      "damaged": true,
+      "in_saboteur_list": true,
+      "hollow": {
+        "verdict": "HOLLOW",
+        "ms": 255,
+        "reasons": [
+          "captured payment amounts per order must not exceed the order total: 15 rows break this rule",
+          "order must be placed before its payments are created: 16 rows break this rule",
+          "every payment amount must not exceed the order total: 14 rows break this rule",
+          "payment currency must match customer country: 20 rows break this rule",
+          "captured payments must not later appear as failed: 4 rows break this rule",
+          "delivery must not precede first captured payment: 7 rows break this rule"
+        ],
+        "warnings": [
+          "Unproven rule failed and needs review: payment currency must match the order currency",
+          "Unproven rule failed and needs review: failed payment amount must not exceed order total",
+          "Unproven rule failed and needs review: ship time must not precede payment capture"
+        ],
+        "failed_checks": [
+          {
+            "id": "captured_payment_amounts_do_not_exceed_order_total",
+            "kind": "proven"
+          },
+          {
+            "id": "payment_currency_matches_order_currency",
+            "kind": "unproven"
+          },
+          {
+            "id": "placed_at_before_payment_created_at",
+            "kind": "proven"
+          },
+          {
+            "id": "failed_captured_payment_amount_lte_order_total",
+            "kind": "proven"
+          },
+          {
+            "id": "failed_payment_amount_exceeds_order_total",
+            "kind": "unproven"
+          },
+          {
+            "id": "customer_country_matches_payment_currency",
+            "kind": "proven"
+          },
+          {
+            "id": "shipped_at_before_paid_at",
+            "kind": "unproven"
+          },
+          {
+            "id": "captured_payment_status_changed_to_failed",
+            "kind": "proven"
+          },
+          {
+            "id": "delivered_at_after_captured_payment",
+            "kind": "proven"
+          }
+        ]
+      },
+      "row_count": {
+        "verdict": "SAFE",
+        "reason": "It restored, and every row count matches.",
+        "ms": 138
+      }
+    },
+    {
+      "id": "case-02",
+      "title": "30 order lines attached to the wrong orders",
+      "damaged": true,
+      "in_saboteur_list": true,
+      "hollow": {
+        "verdict": "HOLLOW",
+        "ms": 183,
+        "reasons": [
+          "order subtotal equals sum of its item line totals: 29 rows break this rule"
+        ],
+        "warnings": [],
+        "failed_checks": [
+          {
+            "id": "order_subtotal_equals_sum_of_line_totals",
+            "kind": "proven"
+          }
+        ]
+      },
+      "row_count": {
+        "verdict": "SAFE",
+        "reason": "It restored, and every row count matches.",
+        "ms": 126
+      }
+    },
+    {
+      "id": "case-03",
+      "title": "30 orders attached to the wrong customers",
+      "damaged": true,
+      "in_saboteur_list": true,
+      "hollow": {
+        "verdict": "HOLLOW",
+        "ms": 176,
+        "reasons": [
+          "order customer must belong to the country implied by order currency: 24 rows break this rule",
+          "payment currency must match customer country: 25 rows break this rule"
+        ],
+        "warnings": [],
+        "failed_checks": [
+          {
+            "id": "order_customer_id_matches_customer_profile",
+            "kind": "proven"
+          },
+          {
+            "id": "customer_country_matches_payment_currency",
+            "kind": "proven"
+          }
+        ]
+      },
+      "row_count": {
+        "verdict": "SAFE",
+        "reason": "It restored, and every row count matches.",
+        "ms": 121
+      }
+    },
+    {
+      "id": "case-04",
+      "title": "20 order totals stored 100 times too large",
+      "damaged": true,
+      "in_saboteur_list": true,
+      "hollow": {
+        "verdict": "HOLLOW",
+        "ms": 166,
+        "reasons": [
+          "order total equals subtotal minus discount plus shipping: 20 rows break this rule"
+        ],
+        "warnings": [],
+        "failed_checks": [
+          {
+            "id": "order_total_equals_subtotal_minus_discount_plus_shipping",
+            "kind": "proven"
+          }
+        ]
+      },
+      "row_count": {
+        "verdict": "SAFE",
+        "reason": "It restored, and every row count matches.",
+        "ms": 115
+      }
+    },
+    {
+      "id": "case-05",
+      "title": "30 payments deleted",
+      "damaged": true,
+      "in_saboteur_list": true,
+      "hollow": {
+        "verdict": "SAFE",
+        "ms": 163,
+        "reasons": [
+          "The backup restored and all 37 checks passed. These checks caught 20 of 24 test sabotages."
+        ],
+        "warnings": [],
+        "failed_checks": []
+      },
+      "row_count": {
+        "verdict": "SAFE",
+        "reason": "It restored, and every row count matches.",
+        "ms": 114
+      }
+    },
+    {
+      "id": "case-06",
+      "title": "40 shipping times moved back three days",
+      "damaged": true,
+      "in_saboteur_list": true,
+      "hollow": {
+        "verdict": "COULD_NOT_VERIFY",
+        "ms": 171,
+        "reasons": [
+          "An unproven rule failed, so a person needs to look."
+        ],
+        "warnings": [
+          "Unproven rule failed and needs review: shipped_at must not be before placed_at",
+          "Unproven rule failed and needs review: ship time must not precede payment capture"
+        ],
+        "failed_checks": [
+          {
+            "id": "order_shipped_after_placed",
+            "kind": "unproven"
+          },
+          {
+            "id": "shipped_at_before_paid_at",
+            "kind": "unproven"
+          }
+        ]
+      },
+      "row_count": {
+        "verdict": "SAFE",
+        "reason": "It restored, and every row count matches.",
+        "ms": 119
+      }
+    },
+    {
+      "id": "case-07",
+      "title": "20 payments recorded twice",
+      "damaged": true,
+      "in_saboteur_list": true,
+      "hollow": {
+        "verdict": "HOLLOW",
+        "ms": 167,
+        "reasons": [
+          "captured payment amounts per order must not exceed the order total: 20 rows break this rule"
+        ],
+        "warnings": [],
+        "failed_checks": [
+          {
+            "id": "captured_payment_amounts_do_not_exceed_order_total",
+            "kind": "proven"
+          }
+        ]
+      },
+      "row_count": {
+        "verdict": "SAFE",
+        "reason": "It restored, and every row count matches.",
+        "ms": 116
+      }
+    },
+    {
+      "id": "case-08",
+      "title": "25 delivered orders set back to paid",
+      "damaged": true,
+      "in_saboteur_list": true,
+      "hollow": {
+        "verdict": "COULD_NOT_VERIFY",
+        "ms": 165,
+        "reasons": [
+          "An unproven rule failed, so a person needs to look."
+        ],
+        "warnings": [
+          "Unproven rule failed and needs review: non-delivered orders must not have a delivery time"
+        ],
+        "failed_checks": [
+          {
+            "id": "non_delivered_orders_must_not_have_delivered_at",
+            "kind": "unproven"
+          }
+        ]
+      },
+      "row_count": {
+        "verdict": "SAFE",
+        "reason": "It restored, and every row count matches.",
+        "ms": 114
+      }
+    },
+    {
+      "id": "case-09",
+      "title": "The shipping date of 25 orders blanked out",
+      "damaged": true,
+      "in_saboteur_list": true,
+      "hollow": {
+        "verdict": "SAFE",
+        "ms": 164,
+        "reasons": [
+          "The backup restored and all 37 checks passed. These checks caught 20 of 24 test sabotages."
+        ],
+        "warnings": [],
+        "failed_checks": []
+      },
+      "row_count": {
+        "verdict": "SAFE",
+        "reason": "It restored, and every row count matches.",
+        "ms": 115
+      }
+    },
+    {
+      "id": "case-10",
+      "title": "The newest day of orders missing",
+      "damaged": true,
+      "in_saboteur_list": true,
+      "hollow": {
+        "verdict": "SAFE",
+        "ms": 176,
+        "reasons": [
+          "The backup restored and all 37 checks passed. These checks caught 20 of 24 test sabotages."
+        ],
+        "warnings": [],
+        "failed_checks": []
+      },
+      "row_count": {
+        "verdict": "SAFE",
+        "reason": "It restored, and every row count matches.",
+        "ms": 123
+      }
+    },
+    {
+      "id": "case-11",
+      "title": "The data of order_items left out of the backup",
+      "damaged": true,
+      "in_saboteur_list": false,
+      "hollow": {
+        "verdict": "HOLLOW",
+        "ms": 170,
+        "reasons": [
+          "The archive lists every expected table and its data: the data for table order_items was left out of the backup",
+          "Every expected table exists and holds data: table order_items is empty",
+          "Row counts have not dropped sharply since the last healthy backup: order_items went from 4141 rows to 0",
+          "order subtotal equals sum of its item line totals: 1670 rows break this rule"
+        ],
+        "warnings": [],
+        "failed_checks": [
+          {
+            "id": "builtin.archive",
+            "kind": "builtin"
+          },
+          {
+            "id": "builtin.tables",
+            "kind": "builtin"
+          },
+          {
+            "id": "builtin.row_drop",
+            "kind": "builtin"
+          },
+          {
+            "id": "order_subtotal_equals_sum_of_line_totals",
+            "kind": "proven"
+          }
+        ]
+      },
+      "row_count": {
+        "verdict": "HOLLOW",
+        "reason": "Row counts differ: order_items 4159 expected, 0 found",
+        "ms": 124
+      }
+    },
+    {
+      "id": "case-12",
+      "title": "The file cut off at 70%",
+      "damaged": true,
+      "in_saboteur_list": false,
+      "hollow": {
+        "verdict": "HOLLOW",
+        "ms": 48,
+        "reasons": [
+          "The backup file is damaged or cut short: could not read from input file: end of file"
+        ],
+        "warnings": [],
+        "failed_checks": []
+      },
+      "row_count": {
+        "verdict": "HOLLOW",
+        "reason": "The backup did not restore.",
+        "ms": 47
+      }
+    },
+    {
+      "id": "case-13",
+      "title": "A four-day-old file sent as tonight's backup",
+      "damaged": true,
+      "in_saboteur_list": false,
+      "hollow": {
+        "verdict": "HOLLOW",
+        "ms": 162,
+        "reasons": [
+          "The newest record is recent enough for this backup: the newest record is 100.0 hours older than the backup, and the limit is 26"
+        ],
+        "warnings": [],
+        "failed_checks": [
+          {
+            "id": "builtin.freshness",
+            "kind": "builtin"
+          }
+        ]
+      },
+      "row_count": {
+        "verdict": "HOLLOW",
+        "reason": "Row counts differ: customers 295 expected, 289 found; orders 1453 expected, 1412 found; order_items 3547 expected, 3446 found; payments 1526 expected, 1487 found; stock_movements 3522 expected, 3447 found",
+        "ms": 113
+      }
+    },
+    {
+      "id": "case-14",
+      "title": "The link from payments to orders no longer enforced",
+      "damaged": true,
+      "in_saboteur_list": false,
+      "hollow": {
+        "verdict": "HOLLOW",
+        "ms": 176,
+        "reasons": [
+          "Expected constraints and indexes exist: constraint missing or changed: payments.payments_order_id_fkey: FOREIGN KEY (order_id) REFERENCES orders(id)"
+        ],
+        "warnings": [],
+        "failed_checks": [
+          {
+            "id": "builtin.structure",
+            "kind": "builtin"
+          }
+        ]
+      },
+      "row_count": {
+        "verdict": "SAFE",
+        "reason": "It restored, and every row count matches.",
+        "ms": 119
+      }
+    },
+    {
+      "id": "case-15",
+      "title": "The order ID counter behind its table",
+      "damaged": true,
+      "in_saboteur_list": false,
+      "hollow": {
+        "verdict": "HOLLOW",
+        "ms": 163,
+        "reasons": [
+          "ID counters are not behind the highest ID in use: orders.id would hand out 1244 next, but 1443 is already used"
+        ],
+        "warnings": [],
+        "failed_checks": [
+          {
+            "id": "builtin.sequences",
+            "kind": "builtin"
+          }
+        ]
+      },
+      "row_count": {
+        "verdict": "SAFE",
+        "reason": "It restored, and every row count matches.",
+        "ms": 117
+      }
+    },
+    {
+      "id": "case-16",
+      "title": "30 payments recorded in the wrong currency",
+      "damaged": true,
+      "in_saboteur_list": false,
+      "hollow": {
+        "verdict": "HOLLOW",
+        "ms": 163,
+        "reasons": [
+          "payment currency must match customer country: 30 rows break this rule"
+        ],
+        "warnings": [
+          "Unproven rule failed and needs review: payment currency must match the order currency"
+        ],
+        "failed_checks": [
+          {
+            "id": "payment_currency_matches_order_currency",
+            "kind": "unproven"
+          },
+          {
+            "id": "customer_country_matches_payment_currency",
+            "kind": "proven"
+          }
+        ]
+      },
+      "row_count": {
+        "verdict": "SAFE",
+        "reason": "It restored, and every row count matches.",
+        "ms": 112
+      }
+    },
+    {
+      "id": "case-17",
+      "title": "The last 40% of stock movements never loaded",
+      "damaged": true,
+      "in_saboteur_list": false,
+      "hollow": {
+        "verdict": "HOLLOW",
+        "ms": 162,
+        "reasons": [
+          "Row counts have not dropped sharply since the last healthy backup: stock_movements went from 3706 rows to 2236"
+        ],
+        "warnings": [],
+        "failed_checks": [
+          {
+            "id": "builtin.row_drop",
+            "kind": "builtin"
+          }
+        ]
+      },
+      "row_count": {
+        "verdict": "SAFE",
+        "reason": "It restored, and every row count matches.",
+        "ms": 113
+      }
+    },
+    {
+      "id": "case-18",
+      "title": "Cents lost from 60 order lines by rounding",
+      "damaged": true,
+      "in_saboteur_list": false,
+      "hollow": {
+        "verdict": "HOLLOW",
+        "ms": 173,
+        "reasons": [
+          "order item line total equals quantity times unit price: 60 rows break this rule",
+          "order subtotal equals sum of its item line totals: 60 rows break this rule"
+        ],
+        "warnings": [],
+        "failed_checks": [
+          {
+            "id": "order_line_total_matches_parts",
+            "kind": "proven"
+          },
+          {
+            "id": "order_subtotal_equals_sum_of_line_totals",
+            "kind": "proven"
+          }
+        ]
+      },
+      "row_count": {
+        "verdict": "SAFE",
+        "reason": "It restored, and every row count matches.",
+        "ms": 119
+      }
+    },
+    {
+      "id": "case-19",
+      "title": "50 customer names garbled by a wrong text encoding",
+      "damaged": true,
+      "in_saboteur_list": false,
+      "hollow": {
+        "verdict": "SAFE",
+        "ms": 158,
+        "reasons": [
+          "The backup restored and all 37 checks passed. These checks caught 20 of 24 test sabotages."
+        ],
+        "warnings": [],
+        "failed_checks": []
+      },
+      "row_count": {
+        "verdict": "SAFE",
+        "reason": "It restored, and every row count matches.",
+        "ms": 113
+      }
+    },
+    {
+      "id": "case-20",
+      "title": "64 bytes overwritten in the middle of the file",
+      "damaged": true,
+      "in_saboteur_list": false,
+      "hollow": {
+        "verdict": "HOLLOW",
+        "ms": 46,
+        "reasons": [
+          "The backup file is damaged or cut short: could not uncompress data: incorrect data check"
+        ],
+        "warnings": [],
+        "failed_checks": []
+      },
+      "row_count": {
+        "verdict": "HOLLOW",
+        "reason": "The backup did not restore.",
+        "ms": 45
+      }
+    },
+    {
+      "id": "case-21",
+      "title": "An ordinary shop",
+      "damaged": false,
+      "hollow": {
+        "verdict": "SAFE",
+        "ms": 157,
+        "reasons": [
+          "The backup restored and all 37 checks passed. These checks caught 20 of 24 test sabotages."
+        ],
+        "warnings": [],
+        "failed_checks": []
+      },
+      "row_count": {
+        "verdict": "SAFE",
+        "reason": "It restored, and every row count matches.",
+        "ms": 113
+      }
+    },
+    {
+      "id": "case-22",
+      "title": "Twice as many refunds",
+      "damaged": false,
+      "hollow": {
+        "verdict": "SAFE",
+        "ms": 159,
+        "reasons": [
+          "The backup restored and all 37 checks passed. These checks caught 20 of 24 test sabotages."
+        ],
+        "warnings": [],
+        "failed_checks": []
+      },
+      "row_count": {
+        "verdict": "SAFE",
+        "reason": "It restored, and every row count matches.",
+        "ms": 112
+      }
+    },
+    {
+      "id": "case-23",
+      "title": "Twice as many cancelled orders",
+      "damaged": false,
+      "hollow": {
+        "verdict": "SAFE",
+        "ms": 158,
+        "reasons": [
+          "The backup restored and all 37 checks passed. These checks caught 20 of 24 test sabotages."
+        ],
+        "warnings": [],
+        "failed_checks": []
+      },
+      "row_count": {
+        "verdict": "SAFE",
+        "reason": "It restored, and every row count matches.",
+        "ms": 113
+      }
+    },
+    {
+      "id": "case-24",
+      "title": "Many free orders",
+      "damaged": false,
+      "hollow": {
+        "verdict": "SAFE",
+        "ms": 163,
+        "reasons": [
+          "The backup restored and all 37 checks passed. These checks caught 20 of 24 test sabotages."
+        ],
+        "warnings": [],
+        "failed_checks": []
+      },
+      "row_count": {
+        "verdict": "SAFE",
+        "reason": "It restored, and every row count matches.",
+        "ms": 119
+      }
+    },
+    {
+      "id": "case-25",
+      "title": "Many days with no sales",
+      "damaged": false,
+      "hollow": {
+        "verdict": "SAFE",
+        "ms": 153,
+        "reasons": [
+          "The backup restored and all 37 checks passed. These checks caught 20 of 24 test sabotages."
+        ],
+        "warnings": [],
+        "failed_checks": []
+      },
+      "row_count": {
+        "verdict": "SAFE",
+        "reason": "It restored, and every row count matches.",
+        "ms": 108
+      }
+    },
+    {
+      "id": "case-26",
+      "title": "Many orders paid in two parts",
+      "damaged": false,
+      "hollow": {
+        "verdict": "SAFE",
+        "ms": 164,
+        "reasons": [
+          "The backup restored and all 37 checks passed. These checks caught 20 of 24 test sabotages."
+        ],
+        "warnings": [],
+        "failed_checks": []
+      },
+      "row_count": {
+        "verdict": "SAFE",
+        "reason": "It restored, and every row count matches.",
+        "ms": 116
+      }
+    },
+    {
+      "id": "case-27",
+      "title": "Many failed payment attempts",
+      "damaged": false,
+      "hollow": {
+        "verdict": "SAFE",
+        "ms": 170,
+        "reasons": [
+          "The backup restored and all 37 checks passed. These checks caught 20 of 24 test sabotages."
+        ],
+        "warnings": [],
+        "failed_checks": []
+      },
+      "row_count": {
+        "verdict": "SAFE",
+        "reason": "It restored, and every row count matches.",
+        "ms": 119
+      }
+    },
+    {
+      "id": "case-28",
+      "title": "Half the usual orders",
+      "damaged": false,
+      "hollow": {
+        "verdict": "SAFE",
+        "ms": 161,
+        "reasons": [
+          "The backup restored and all 37 checks passed. These checks caught 20 of 24 test sabotages."
+        ],
+        "warnings": [],
+        "failed_checks": []
+      },
+      "row_count": {
+        "verdict": "SAFE",
+        "reason": "It restored, and every row count matches.",
+        "ms": 118
+      }
+    },
+    {
+      "id": "case-29",
+      "title": "Busier than usual",
+      "damaged": false,
+      "hollow": {
+        "verdict": "SAFE",
+        "ms": 182,
+        "reasons": [
+          "The backup restored and all 37 checks passed. These checks caught 20 of 24 test sabotages."
+        ],
+        "warnings": [],
+        "failed_checks": []
+      },
+      "row_count": {
+        "verdict": "SAFE",
+        "reason": "It restored, and every row count matches.",
+        "ms": 124
+      }
+    },
+    {
+      "id": "case-30",
+      "title": "A little more of everything unusual",
+      "damaged": false,
+      "hollow": {
+        "verdict": "SAFE",
+        "ms": 163,
+        "reasons": [
+          "The backup restored and all 37 checks passed. These checks caught 20 of 24 test sabotages."
+        ],
+        "warnings": [],
+        "failed_checks": []
+      },
+      "row_count": {
+        "verdict": "SAFE",
+        "reason": "It restored, and every row count matches.",
+        "ms": 118
+      }
+    }
+  ]
+}
