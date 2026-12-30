@@ -56,7 +56,7 @@ It missed six. It called four damaged backups safe: deleted payments, blanked sh
 ## Accomplishments
 
 - The live demo is real. Each click makes, damages, backs up, restores and checks a database.
-- Hollow backs up and drills its own history too. When it had no rules it could trust, it said "Could not verify" instead of "Safe".
+- Hollow backs up and drills its own history too. Two learning runs scored below the 80% I require, so it says "Could not verify" instead of "Safe".
 
 ## What I learned
 

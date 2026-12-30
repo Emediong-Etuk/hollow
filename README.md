@@ -19,7 +19,7 @@ No account, key or setup is needed. Steps 1 to 4 take about a minute.
 2. Press **Swap 40 payments to the wrong orders**. Hollow damages a copy of a sample shop, backs it up with `pg_dump`, and drills that file.
 3. Compare the two answers. The row-count check passes, because no row is missing. Hollow says **HOLLOW** and lists the exact orders.
 4. Press **Leave it healthy** to see a **SAFE** result.
-5. Open the [recorded learning run](https://hollow-tndz.onrender.com/runs/recorded) to see the agents' work: every rule, sabotage, survivor and model call. A live run depends on free models with a small daily limit. When they don't answer, it stops and says why.
+5. Open the [recorded learning run](https://hollow-tndz.onrender.com/runs/recorded) to see the agents' work: every rule, sabotage, survivor and model call. [This one](https://hollow-tndz.onrender.com/runs/8ecd5eb4-7e26-43c2-ace3-bf891b299a75) ran live on the site on 30 December. A live run depends on free models with a small daily limit. When they don't answer, it stops and says why.
 
 | To check | Look at |
 |---|---|
@@ -96,13 +96,13 @@ A [check of the live site](runs/live-check-2026-12-29T17-22-28-106Z.json) presse
 | [First](runs/learn-2026-12-29T15-09-13-016Z.json) | 25 of 34 | Nothing |
 | [Second](runs/learn-2026-12-29T15-11-50-643Z.json) | 20 of 24 | The Inspector sees aggregates of the rows its rejected rules flagged, and repeated damage counts once |
 
-The two scores use different sabotages, so they are not a like-for-like comparison. The second run made the rules in use. They were then [tested on 12 more healthy days](runs/refreeze-2026-12-29T15-56-09-250Z.json): one rule raised a false alarm and was set aside, and the score stayed at 20 of 24. An [earlier attempt](runs/learn-2026-12-29T15-05-29-963Z.json) stopped cleanly because neither free model answered.
+The two scores use different sabotages, so they are not a like-for-like comparison. Scores vary from run to run: a [live run on the site](runs/live-learn-2026-12-30T00-11-54-902Z.json) on 30 December caught 14 of 27 in 6 minutes. That is why rules are frozen after a good run, and never swapped automatically. The second run made the rules in use. They were then [tested on 12 more healthy days](runs/refreeze-2026-12-29T15-56-09-250Z.json): one rule raised a false alarm and was set aside, and the score stayed at 20 of 24. An [earlier attempt](runs/learn-2026-12-29T15-05-29-963Z.json) stopped cleanly because neither free model answered.
 
 ### Nightly runs
 
 A [GitHub Actions workflow](.github/workflows/nightly.yml) backs up two databases every night, the sample shop and Hollow's own history, and sends both to the live site. The job fails unless the verdict is SAFE. The one exception is Hollow's own database while it has no rules: that shows a warning. The [first complete run](https://github.com/Emediong-Etuk/hollow/actions/runs/52567254270) was started by hand. The shop was SAFE. GitHub marks that run as failed, because it was made before the exception existed. A [second run](https://github.com/Emediong-Etuk/hollow/actions/runs/52600266482), also by hand, gave the same verdicts and shows the warning.
 
-**Hollow's own history was COULD NOT VERIFY**, because it has no rules in use yet. A [first learning run](runs/learn-hollow-2026-12-29T16-00-27-355Z.json) caught 15 of 22. That is below the 80% needed, and one proven rule was wrong: it did not know that Hollow keeps at most 50 example rows. The backups it learned from came from real activity on a local copy, minutes apart, because no nightly history existed yet.
+**Hollow's own history was COULD NOT VERIFY**, because it has no rules in use yet. Two learning runs were not good enough. The [first](runs/learn-hollow-2026-12-29T16-00-27-355Z.json) caught 15 of 22, and the [second](runs/learn-hollow-2026-12-30T00-07-48-578Z.json) 13 of 21, both below the 80% needed. In the first, one proven rule was wrong: it did not know that Hollow keeps at most 50 example rows. The backups it learned from came from real activity on a local copy, minutes apart, because no nightly history existed yet.
 
 ## Run it yourself
 

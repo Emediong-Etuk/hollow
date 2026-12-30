@@ -159,7 +159,7 @@ function Learning({ o }: { o: Overview | null }) {
   return (
     <section className="band" id="learning">
       <h2>Watch the agents learn</h2>
-      <p className="lead">The Inspector writes checks for the sample shop, and the Saboteur tries to get past them. A live run takes about five minutes and never changes the checks used above.</p>
+      <p className="lead">The Inspector writes checks for the sample shop, and the Saboteur tries to get past them. A live run usually takes four to six minutes and never changes the checks used above.</p>
       {l && (l.running ? <p><a className="button" href={`/runs/${l.running}`}>Watch the run in progress</a></p>
         : l.left > 0 ? <p><button className="button" onClick={() => void go()}>Start a live run</button> <span className="note">{l.left} of {l.per_day} left today, for all visitors</span></p>
         : <p>{l.per_day === 0 ? "Live learning is switched off right now." : "Today’s live runs are used up. They reset at midnight UTC."} Here is the latest recorded one.</p>)}
