@@ -2,7 +2,11 @@ name: Nightly backup drill
 
 on:
   schedule:
-    - cron: "47 2 * * *" # 02:47 UTC. Off the hour, because GitHub delays jobs at busy times.
+    # Off the hour, because GitHub delays jobs at busy times. It can also skip one, as it did on 30 December 2026,
+    # so there are two more tries. They share one key per day: once a day's backup is in, a later try returns the same drill.
+    - cron: "47 2 * * *"
+    - cron: "43 6 * * *"
+    - cron: "13 10 * * *"
   workflow_dispatch:
 
 permissions:
@@ -19,7 +23,6 @@ jobs:
       HOLLOW_URL: https://hollow-tndz.onrender.com
       NIGHTLY_TOKEN: ${{ secrets.NIGHTLY_TOKEN }}
       TRIGGER: ${{ github.event_name == 'schedule' && 'nightly' || 'manual' }}
-      KEY: run-${{ github.run_id }}-${{ github.run_attempt }}
       PG_BIN: /usr/lib/postgresql/16/bin
     steps:
       - uses: actions/checkout@v5
@@ -27,6 +30,9 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --omit=dev
+      - name: Choose the key for this backup
+        run: |
+          if [ "$TRIGGER" = nightly ]; then echo "KEY=nightly-$(date -u +%F)"; else echo "KEY=run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"; fi >> "$GITHUB_ENV"
       - name: Check that the Postgres 16 tools are here
         run: '"$PG_BIN/pg_dump" --version && "$PG_BIN/initdb" --version'
 

@@ -100,7 +100,9 @@ The two scores use different sabotages, so they are not a like-for-like comparis
 
 ### Nightly runs
 
-A [GitHub Actions workflow](.github/workflows/nightly.yml) backs up two databases every night, the sample shop and Hollow's own history, and sends both to the live site. The job fails unless the verdict is SAFE. The one exception is Hollow's own database while it has no rules: that shows a warning. The [first complete run](https://github.com/Emediong-Etuk/hollow/actions/runs/52567254270) was started by hand. The shop was SAFE. GitHub marks that run as failed, because it was made before the exception existed. A [second run](https://github.com/Emediong-Etuk/hollow/actions/runs/52600266482), also by hand, gave the same verdicts and shows the warning.
+A [GitHub Actions workflow](.github/workflows/nightly.yml) is scheduled to back up two databases every night, the sample shop and Hollow's own history, and sends both to the live site. The job fails unless the verdict is SAFE. The one exception is Hollow's own database while it has no rules: that shows a warning. The [first complete run](https://github.com/Emediong-Etuk/hollow/actions/runs/52567254270) was started by hand. The shop was SAFE. GitHub marks that run as failed, because it was made before the exception existed. A [second run](https://github.com/Emediong-Etuk/hollow/actions/runs/52600266482), also by hand, gave the same verdicts and shows the warning.
+
+**No scheduled run has happened yet.** GitHub did not start the first one, due at 02:47 UTC on 30 December. The job now has two more tries each day, and a day is counted only once.
 
 **Hollow's own history was COULD NOT VERIFY**, because it has no rules in use yet. Two learning runs were not good enough. The [first](runs/learn-hollow-2026-12-29T16-00-27-355Z.json) caught 15 of 22, and the [second](runs/learn-hollow-2026-12-30T00-07-48-578Z.json) 13 of 21, both below the 80% needed. In the first, one proven rule was wrong: it did not know that Hollow keeps at most 50 example rows. The backups it learned from came from real activity on a local copy, minutes apart, because no nightly history existed yet.
 
